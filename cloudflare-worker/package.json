@@ -1,0 +1,17 @@
+{
+  "name": "melopair-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "check": "wrangler deploy --dry-run",
+    "db:init": "wrangler d1 execute melopair_db --remote --file=schema.sql",
+    "dbs": "wrangler d1 list",
+    "whoami": "wrangler whoami",
+    "logs": "wrangler tail",
+    "build": "node build-worker.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

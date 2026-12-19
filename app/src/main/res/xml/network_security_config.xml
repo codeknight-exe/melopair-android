@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!--
+        Release policy: TLS only.
+
+        Android cannot scope cleartext permission to private IP ranges, so a
+        base-config of cleartextTrafficPermitted="true" silently re-enables plain HTTP
+        for *every* host (it also overrides android:usesCleartextTraffic="false").
+        Streaming, auth, sync and the Cloudflare relay are all HTTPS/WSS, so nothing in
+        the shipped app needs cleartext.
+
+        The one exception that is safe to scope by name is loopback (emulator/dev tooling).
+        The Desktop LAN host speaks plain ws:// and can therefore only be reached from
+        the debug build, which overrides this file in app/src/debug/res/xml/.
+    -->
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">10.0.2.2</domain>
+    </domain-config>
+</network-security-config>

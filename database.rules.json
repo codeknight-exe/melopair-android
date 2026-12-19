@@ -1,0 +1,37 @@
+{
+  "rules": {
+    "users": {
+      "$uid": {
+        ".read": "auth != null && auth.uid == $uid",
+        ".write": "auth != null && auth.uid == $uid",
+        "liked_tracks": {
+          ".indexOn": ["effectiveId", "title"]
+        },
+        "playlists": {
+          ".indexOn": ["name", "createdAt"]
+        }
+      }
+    },
+    "rooms": {
+      "$roomCode": {
+        ".read": "auth != null",
+        ".write": "auth != null && (!data.exists() || data.child('hostUid').val() == auth.uid || newData.child('hostUid').val() == auth.uid)",
+        "state": {
+          ".validate": "newData.hasChildren(['isPlaying', 'positionSec', 'hostTime'])"
+        }
+      }
+    },
+    "presence": {
+      "$uid": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.uid == $uid"
+      }
+    },
+    "handoff": {
+      "$uid": {
+        ".read": "auth != null && auth.uid == $uid",
+        ".write": "auth != null && auth.uid == $uid"
+      }
+    }
+  }
+}

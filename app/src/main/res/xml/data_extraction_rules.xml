@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="sharedpref" path="melopair_taste_scoring.xml" />
+        <include domain="sharedpref" path="melopair_play_history.xml" />
+        <include domain="sharedpref" path="melopair_zero_login_profile.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="sharedpref" path="melopair_taste_scoring.xml" />
+        <include domain="sharedpref" path="melopair_play_history.xml" />
+        <include domain="sharedpref" path="melopair_zero_login_profile.xml" />
+    </device-transfer>
+</data-extraction-rules>

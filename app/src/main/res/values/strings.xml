@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">MeloPair</string>
+    <string name="widget_nothing_playing">Nothing playing</string>
+    <string name="widget_tap_to_open">Tap to open MeloPair</string>
+    <string name="widget_previous">Previous</string>
+    <string name="widget_play_pause">Play or pause</string>
+    <string name="widget_next">Next</string>
+    <string name="widget_description">MeloPair Compact Glass player widget</string>
+    <string name="widget_vinyl_description">MeloPair Vinyl Studio card with album art &amp; progress</string>
+    <string name="widget_lyrics_description">MeloPair Live Lyrics Stage with blurred album art backdrop</string>
+    <string name="widget_lyrics_idle">Play a track to see live synced lyrics</string>
+    <string name="default_web_client_id" translatable="false">19402606302-39h2747d8flp1vck539om53k7dpsk65t.apps.googleusercontent.com</string>
+</resources>

@@ -1,0 +1,34 @@
+*.iml
+.gradle
+/local.properties
+keystore.properties
+*.jks
+*.keystore
+
+# Ignore module build outputs, APKs, and local tool caches for clean git worktrees
+build/
+*.apk
+.kotlin/
+.freebuff/
+
+# Sensitive configs & local logs (keep private)
+firebase-config.json
+app/google-services.json
+google-services.json
+crash_log.txt
+*.log
+.dev.log
+.tail.log
+verification_screenshots/
+
+/.idea/caches
+/.idea/libraries
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+.DS_Store
+/captures
+.externalNativeBuild
+.cxx
+

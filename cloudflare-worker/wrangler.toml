@@ -1,0 +1,34 @@
+# Deploy with:  npm run deploy
+#
+# Setup once:
+#   npm install
+#   npm run dbs        # already done: melopair_db = d9205ba7-2446-47e4-afa6-d58d23dee791
+#   npm run db:init    # creates the missing tables (this database had none)
+#   npm run deploy
+#
+# JWT_SECRET already exists on the Worker (verified), so it is not set here and
+# `wrangler deploy` keeps it. Only re-add it if sign-in starts returning 401:
+#   npx wrangler secret put JWT_SECRET
+
+name = "melopair-cloudflare"
+main = "index.js"
+compatibility_date = "2026-11-01"
+
+# index.js is already a finished esbuild bundle, so do not bundle it again.
+
+[[d1_databases]]
+binding = "DB"                     # must match env.DB in the code
+database_name = "melopair_db"
+database_id = "d9205ba7-2446-47e4-afa6-d58d23dee791"
+
+[[durable_objects.bindings]]
+name = "ROOMS"                     # must match env.ROOMS in the code
+class_name = "MeloPairRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["MeloPairRoom"]
+
+
+[observability]
+enabled = true

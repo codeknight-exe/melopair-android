@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Debug-only override of app/src/main/res/xml/network_security_config.xml.
+
+    Melo Rooms can join a MeloPair Desktop host on the LAN, which serves plain
+    ws://<private-ip>:38472. Android's network security config has no way to allow
+    cleartext for RFC1918 subnets only, so that capability lives in debug builds.
+
+    Release builds keep the TLS-only policy from the main source set.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

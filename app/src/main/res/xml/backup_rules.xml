@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <include domain="sharedpref" path="melopair_taste_scoring.xml" />
+    <include domain="sharedpref" path="melopair_play_history.xml" />
+    <include domain="sharedpref" path="melopair_zero_login_profile.xml" />
+</full-backup-content>
