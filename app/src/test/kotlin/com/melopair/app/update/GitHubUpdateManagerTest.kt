@@ -24,7 +24,7 @@ class GitHubUpdateManagerTest {
               "tag_name": "v1.1.0",
               "name": "MeloPair v1.1.0",
               "body": "[FORCE]\n- Faster Search\n- Smooth Crossfade",
-              "html_url": "https://github.com/mohit4236b-svg/MeloPair/releases/tag/v1.1.0",
+              "html_url": "https://github.com/mohit4236b-svg/melopair-android/releases/tag/v1.1.0",
               "assets": [
                 {
                   "name": "checksums.txt",
@@ -34,7 +34,7 @@ class GitHubUpdateManagerTest {
                 },
                 {
                   "name": "MeloPair-v1.1.0-release.apk",
-                  "browser_download_url": "https://github.com/mohit4236b-svg/MeloPair/releases/download/v1.1.0/MeloPair-v1.1.0-release.apk",
+                  "browser_download_url": "https://github.com/mohit4236b-svg/melopair-android/releases/download/v1.1.0/MeloPair-v1.1.0-release.apk",
                   "content_type": "application/vnd.android.package-archive",
                   "size": 42000000
                 }
@@ -49,7 +49,7 @@ class GitHubUpdateManagerTest {
         val apkAsset = release.assets.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) }
         assertNotNull(apkAsset)
         assertEquals(
-            "https://github.com/mohit4236b-svg/MeloPair/releases/download/v1.1.0/MeloPair-v1.1.0-release.apk",
+            "https://github.com/mohit4236b-svg/melopair-android/releases/download/v1.1.0/MeloPair-v1.1.0-release.apk",
             apkAsset!!.downloadUrl
         )
     }

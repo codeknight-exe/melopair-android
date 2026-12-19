@@ -36,7 +36,7 @@ import java.io.FileOutputStream
 /**
  * GitHub Releases in-app update checker, notification dispatcher, and APK downloader/installer.
  *
- * Queries `https://api.github.com/repos/mohit4236b-svg/MeloPair/releases/latest` using
+ * Queries `https://api.github.com/repos/mohit4236b-svg/melopair-android/releases/latest` using
  * [MeloPairNetwork.okHttpClient], throttled to once every 6 hours unless forced manually.
  */
 class GitHubUpdateManager(
@@ -45,7 +45,7 @@ class GitHubUpdateManager(
 ) {
     companion object {
         private const val TAG = "GitHubUpdateManager"
-        const val GITHUB_RELEASE_API = "https://api.github.com/repos/mohit4236b-svg/MeloPair/releases/latest"
+        const val GITHUB_RELEASE_API = "https://api.github.com/repos/mohit4236b-svg/melopair-android/releases/latest"
         private const val PREFS_NAME = "melopair_github_updater_prefs"
         private const val KEY_LAST_CHECK_TIME = "last_check_timestamp"
         private const val KEY_DISMISSED_VERSION = "dismissed_version_tag"
@@ -438,7 +438,7 @@ class GitHubUpdateManager(
 
     fun openReleasePage() {
         val targetUrl = _updateState.value.htmlUrl.ifBlank {
-            "https://github.com/mohit4236b-svg/MeloPair/releases/latest"
+            "https://github.com/mohit4236b-svg/melopair-android/releases/latest"
         }
         val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK
