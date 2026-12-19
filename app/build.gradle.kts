@@ -15,8 +15,8 @@ android {
     applicationId = "com.melopair.app"
     minSdk = 24
     targetSdk = 35
-    versionCode = 13
-    versionName = "4.3.1"
+    versionCode = 14
+    versionName = "4.3.2"
 
     ndk {
       abiFilters.addAll(listOf("arm64-v8a", "armeabi-v7a", "x86_64"))

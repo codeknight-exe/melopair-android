@@ -64,3 +64,13 @@
     public static int v(...);
     public static int d(...);
 }
+
+# 10. WorkManager, Room & App Startup (preserve reflective Database_Impl constructors)
+-keep class androidx.work.** { *; }
+-keep class * extends androidx.room.RoomDatabase {
+    public <init>();
+}
+-keep class androidx.room.** { *; }
+-keep class androidx.startup.** { *; }
+-dontwarn androidx.work.**
+-dontwarn androidx.room.**
