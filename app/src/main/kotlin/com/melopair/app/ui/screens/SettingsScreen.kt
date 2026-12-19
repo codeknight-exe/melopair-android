@@ -542,7 +542,7 @@ fun SettingsScreen(
                         Column {
                             Text("MeloPair Android", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                             Text(
-                                "v${BuildConfig.VERSION_NAME} • Paired with EchoPlayer Desktop",
+                                "v${BuildConfig.VERSION_NAME} • Paired with MeloPair Desktop",
                                 color = Color.White.copy(alpha = 0.6f),
                                 fontSize = 12.sp
                             )
