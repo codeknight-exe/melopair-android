@@ -2,6 +2,10 @@
 
 Native Kotlin & Jetpack Compose Android music player with dual-deck equal-power crossfading, self-healing stream caching, synced rooms, lyrics, offline playback, and custom DSP effects.
 
+## Download
+- **Direct APK (Latest Release v4.3.0):** [Download app-release.apk](https://github.com/mohit4236b-svg/melopair-android/releases/latest/download/app-release.apk)
+- **All Releases:** [GitHub Releases](https://github.com/mohit4236b-svg/melopair-android/releases/tag/v4.3.0)
+
 ## Tech Stack
 - **Language / UI:** Kotlin, Jetpack Compose, Material 3
 - **Media Playback:** AndroidX Media3 (`ExoPlayer` dual-deck engine + `MediaSessionService`)
