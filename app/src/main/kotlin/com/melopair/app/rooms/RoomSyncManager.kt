@@ -66,8 +66,6 @@ data class RoomSyncState(
     val jitterMs: Double = 0.0,
     val driftDoubleMs: Double = 0.0,
     val pllLocked: Boolean = false,
-    val lockMode: String = "OPEN",
-    val pinRequired: Boolean = false,
     val lowDataGuestMode: Boolean = false,
     val activeLyricLine: String = "",
     val activeLyricIndex: Int = -1,
@@ -92,6 +90,7 @@ data class RoomSyncState(
  * This object is owned by [com.melopair.app.service.MeloPairPlaybackService] so the room
  * keeps syncing with the screen off and while the app is backgrounded.
  */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class RoomSyncManager(
     private val scope: CoroutineScope,
     private val appContext: Context? = null
@@ -217,8 +216,6 @@ class RoomSyncManager(
     private var lastHostStateAtMs: Long = 0L
     @Volatile
     private var lastPreloadedTrackId: String = ""
-    @Volatile
-    private var roomPinCode: String = ""
     private val chatMessages = mutableListOf<RoomVibePrompt>()
 
     @Volatile
@@ -754,16 +751,17 @@ class RoomSyncManager(
         }
         if (localHostServer != null) {
             val prev = localHostServer?.activeAudioSource
+            val prevUrl = prev?.streamUrl
             val nextUrl = if (resolvedUrl.isNotBlank()) {
                 resolvedUrl
-            } else if (prev?.track?.effectiveId == activeTrack?.effectiveId && !prev?.streamUrl.isNullOrBlank()) {
-                prev!!.streamUrl
+            } else if (prev?.track?.effectiveId == activeTrack?.effectiveId && !prevUrl.isNullOrBlank()) {
+                prevUrl
             } else {
                 ""
             }
             val headers = activeTrack?.userAgent?.takeIf { it.isNotBlank() }
                 ?.let { mapOf("User-Agent" to it) }
-                ?: prev?.headers?.takeIf { prev?.track?.effectiveId == activeTrack?.effectiveId }
+                ?: prev?.headers?.takeIf { prev.track?.effectiveId == activeTrack?.effectiveId }
                 ?: emptyMap()
             localHostServer?.activeAudioSource = LocalRoomHostServer.ActiveAudioSource(
                 streamUrl = nextUrl,
@@ -956,7 +954,7 @@ class RoomSyncManager(
         )
 
         if (target.transport == RoomTransport.DESKTOP_HOST) {
-            connectDesktopHost(target.hostAddress, target.roomCode)
+            connectDesktopHost(target.hostAddress, target.roomCode, target.hostToken)
         } else {
             startClockRefresh()
             firebaseRoomSync.writeMember(scope, target.roomCode, myUid, myDeviceName)
@@ -1072,8 +1070,8 @@ class RoomSyncManager(
         })
     }
 
-    private fun connectDesktopHost(hostAddress: String, roomCode: String) {
-        val url = "ws://$hostAddress"
+    private fun connectDesktopHost(hostAddress: String, roomCode: String, hostToken: String = "") {
+        val url = if (hostToken.isBlank()) "ws://$hostAddress" else "ws://$hostAddress?token=$hostToken"
         val request = Request.Builder().url(url).build()
 
         webSocket = client.newWebSocket(request, object : WebSocketListener() {
@@ -1098,7 +1096,7 @@ class RoomSyncManager(
 
             override fun onClosed(socket: WebSocket, code: Int, reason: String) {
                 setConnected(false)
-                if (!manualDisconnect) scheduleReconnect { connectDesktopHost(hostAddress, roomCode) }
+                if (!manualDisconnect) scheduleReconnect { connectDesktopHost(hostAddress, roomCode, hostToken) }
             }
 
             override fun onFailure(socket: WebSocket, t: Throwable, response: Response?) {
@@ -1115,7 +1113,13 @@ class RoomSyncManager(
                     return
                 }
                 Log.w(TAG, "Desktop host failure at $url: ${t.message}")
-                if (!manualDisconnect) scheduleReconnect { connectDesktopHost(hostAddress, roomCode) }
+                if (response?.code == 403) {
+                    _syncState.value = _syncState.value.copy(
+                        lastError = "This room rejected the connection. Open the full join link (with its token) instead of typing the address."
+                    )
+                    return
+                }
+                if (!manualDisconnect) scheduleReconnect { connectDesktopHost(hostAddress, roomCode, hostToken) }
             }
         })
     }
@@ -1220,18 +1224,6 @@ class RoomSyncManager(
 
     fun setLowDataGuestMode(enabled: Boolean) {
         _syncState.value = _syncState.value.copy(lowDataGuestMode = enabled)
-    }
-
-    fun setRoomPin(pin: String) {
-        if (!isHost) return
-        val cleanPin = pin.filter { it.isDigit() }.take(4)
-        roomPinCode = cleanPin
-        _syncState.value = _syncState.value.copy(pinRequired = cleanPin.isNotEmpty())
-        sendJson(JsonObject().apply {
-            addProperty("type", RoomProtocol.TYPE_ROOM_PERMS)
-            addProperty("lockMode", if (passTheAuxEnabled) "OPEN" else "DJ_ONLY")
-            addProperty("pin", cleanPin)
-        })
     }
 
     fun emitPreloadNext(track: Track) {
@@ -1390,11 +1382,7 @@ class RoomSyncManager(
                         _syncState.value = _syncState.value.copy(isHost = false)
                     }
                 }
-                _syncState.value = _syncState.value.copy(
-                    passTheAuxEnabled = open,
-                    lockMode = mode,
-                    pinRequired = json.str("pin")?.isNotEmpty() == true
-                )
+                _syncState.value = _syncState.value.copy(passTheAuxEnabled = open)
             }
 
             type == RoomProtocol.TYPE_CHAT_MSG -> {

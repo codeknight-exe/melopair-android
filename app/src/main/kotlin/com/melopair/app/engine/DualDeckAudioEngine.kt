@@ -72,6 +72,9 @@ class DualDeckAudioEngine(
         fun onPlaybackError(track: Track?, message: String, isRetryable: Boolean, isHttp403: Boolean)
         fun onSponsorBlockSkipped(category: String, startSec: Float, endSec: Float)
         fun onActiveDeckPromoted(newActiveDeckId: String)
+
+        /** The active deck claims to be playing but the position stopped moving. */
+        fun onPlaybackStalled(track: Track?, positionMs: Long) {}
     }
 
     var listener: Listener? = null
@@ -767,10 +770,6 @@ class DualDeckAudioEngine(
         }
     }
 
-    fun setLiveStemGains(vocals: Float, drums: Float, bass: Float, other: Float) = Unit
-
-    fun resetLiveStemGains() = Unit
-
     fun setHapticsEnabled(enabled: Boolean, threshold: Float = 0.16f) {
         listOf(hapticsProcessorA, hapticsProcessorB).forEach {
             it.threshold = threshold
@@ -833,12 +832,39 @@ class DualDeckAudioEngine(
         progressJob?.cancel()
         progressJob = scope.launch(Dispatchers.Main) {
             var wasActive = false
+            // Stall watchdog: a "playing" deck whose position never moves is dead
+            // (expired stream, dropped network) even though ExoPlayer reports READY.
+            var lastWatchedPos = -1L
+            var lastWatchedTrackId = ""
+            var stalledTicks = 0
+            var stallReportedForTrack = ""
             while (isActive) {
                 delay(100L)
                 enforceAbLoop()
                 enforceDeckLoops()
                 val curPos = activeDeck.currentPosition
                 val dur = activeDeck.duration
+
+                if (activeDeck.isPlaying && activeDeck.playbackState == Player.STATE_READY && dur > 0) {
+                    val watchedTrackId = currentTrack?.effectiveId.orEmpty()
+                    if (watchedTrackId == lastWatchedTrackId && curPos == lastWatchedPos) {
+                        stalledTicks++
+                    } else {
+                        stalledTicks = 0
+                        stallReportedForTrack = ""
+                    }
+                    lastWatchedTrackId = watchedTrackId
+                    lastWatchedPos = curPos
+                    if (stalledTicks >= 150 && stallReportedForTrack != watchedTrackId) {
+                        stallReportedForTrack = watchedTrackId
+                        Log.w(TAG, "Playback stalled at ${curPos}ms for ${currentTrack?.title}; notifying listener")
+                        listener?.onPlaybackStalled(currentTrack, curPos)
+                    }
+                } else {
+                    stalledTicks = 0
+                    lastWatchedPos = -1L
+                    lastWatchedTrackId = ""
+                }
 
                 if (activeDeck.isPlaying && dur > 0 && dur != C.TIME_UNSET) {
                     val remainingMs = dur - curPos
@@ -1637,7 +1663,13 @@ class DualDeckAudioEngine(
                 it.type == android.media.AudioDeviceInfo.TYPE_BLE_SPEAKER
         }
         if (bt != null) {
-            val rawId = bt.address?.takeIf { it.isNotBlank() && it != "00:00:00:00:00:00" }
+            // AudioDeviceInfo.getAddress() is API 28+; older devices fall back to the name.
+            val address = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                bt.address
+            } else {
+                null
+            }
+            val rawId = address?.takeIf { it.isNotBlank() && it != "00:00:00:00:00:00" }
                 ?: bt.productName?.toString()?.takeIf { it.isNotBlank() }
                 ?: "DEFAULT"
             val safe = rawId.replace(Regex("[^A-Za-z0-9_-]"), "_")

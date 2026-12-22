@@ -13,6 +13,7 @@ import com.melopair.app.service.MeloPairPlaybackService
  * MeloPair Live Lyrics Stage Widget (4x4): app-style blurred album art backdrop,
  * dynamic ambient glow, 3-line live emoji-decorated synced lyrics, progress bar, and transport controls.
  */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class MeloPairLyricsWidgetProvider : AppWidgetProvider() {
 
     companion object {

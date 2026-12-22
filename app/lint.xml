@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!--
+        android:tint on ImageView is valid from API 21 and this project's minSdk is 24.
+        Lint keeps flagging it for the widget layouts, where app:tint would not be
+        honoured by RemoteViews anyway.
+    -->
+    <issue id="UseAppTint" severity="ignore" />
+</lint>

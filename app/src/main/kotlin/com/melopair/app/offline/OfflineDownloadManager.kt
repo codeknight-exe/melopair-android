@@ -482,8 +482,9 @@ class OfflineDownloadManager(private val context: Context) {
                 return@forEachIndexed
             }
 
-            val streamUrl = if (!track.streamUrl.isNullOrBlank()) {
-                track.streamUrl!!
+            val knownStreamUrl = track.streamUrl
+            val streamUrl = if (!knownStreamUrl.isNullOrBlank()) {
+                knownStreamUrl
             } else {
                 innerTube.resolveAudioStream(vid, isLiteMode = false, fallbackTitle = track.title, fallbackArtist = track.artist)?.url.orEmpty()
             }

@@ -29,7 +29,7 @@
 | `surfaceCard` | `rgba(255, 255, 255, 0.05)` | `#16161A` | List/card containers |
 | `borderSpecular` | Linear gradient `White 42%` → `White 14%` → `White 8%` (`1.dp`) | `#242429` (`1.dp`) | Glass rim highlight |
 | `crimson` (Primary Accent) | `#FA2D48` / `#E0284F` | `#FA2D48` | Active play, progress, primary CTA |
-| `cyan` (Echo Rooms Accent) | `#38BDF8` | `#38BDF8` | Live room status & sync indicator |
+| `cyan` (Melo Rooms Accent) | `#38BDF8` | `#38BDF8` | Live room status & sync indicator |
 | `textPrimary` | `#F5F5F7` | `#FFFFFF` | Titles, headings |
 | `textSecondary` | `#A1A5B2` | `#9E9EA8` | Artist names, subtitles |
 | `textMuted` | `#71717A` | `#71717A` | Timestamps, secondary metadata |
@@ -69,8 +69,8 @@
    - Large rounded-2xl artwork with ambient glow, title/artist, Favorite + Download glass buttons.
    - Isolated seekbar with `tabular-nums` timestamps.
    - Primary playback dock (`Prev`, `Play/Pause`, `Next`) + segmented tabs (`Lyrics`, `Up Next`, `Audio Lab` for 3D/8D Spatial & 5-band EQ).
-4. **Library & Echo Rooms:**
-   - Echo Rooms: Live status pill (`#38BDF8` dot + 6-digit code + `HOSTING`/`SYNCED`), Host/Join glass cards.
+4. **Library & Melo Rooms:**
+   - Melo Rooms: Live status pill (`#38BDF8` dot + 6-digit code + `HOSTING`/`SYNCED`), Host/Join glass cards.
    - Library: Segmented tabs (`Liked`, `History`, `Offline`, `Playlists`) with transparent tab bar over `GlobalAlbumBackdrop`.
 5. **Floating Bottom Chrome:**
    - **MiniPlayer Pill (`24.dp` radius):** `2.dp` crimson progress track, `46.dp` rounded-10 artwork, title/artist, Prev/Play-Pause/Next controls, swipe-left/right track skip.

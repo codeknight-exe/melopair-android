@@ -64,6 +64,12 @@ class LocalRoomHostServer(
     private val appContext = context.applicationContext
     private val innerTube by lazy { InnerTubeAudioPlugin(appContext) }
     val selfOriginId: String = "host_${UUID.randomUUID().toString().take(8)}"
+
+    /**
+     * Capability token embedded in the join URL/QR code. Every audio/control endpoint
+     * requires it so other devices on the same LAN cannot listen in or drive the room.
+     */
+    private val hostToken: String = UUID.randomUUID().toString().replace("-", "")
     private val seenEventIds = ConcurrentHashMap<String, Long>()
     private val wsClients = CopyOnWriteArrayList<WsClient>()
 
@@ -134,7 +140,14 @@ class LocalRoomHostServer(
     fun buildJoinUrl(): String? {
         val ip = refreshLocalIpAddress() ?: return null
         if (boundPort <= 0) return null
-        return "http://$ip:$boundPort/room/$roomCode"
+        return "http://$ip:$boundPort/room/$roomCode?token=$hostToken"
+    }
+
+    private fun isAuthorized(query: String): Boolean {
+        if (query.isEmpty()) return false
+        return query.split("&").any { pair ->
+            pair.substringBefore("=") == "token" && pair.substringAfter("=", "") == hostToken
+        }
     }
 
     /**
@@ -195,6 +208,7 @@ class LocalRoomHostServer(
             }
             val method = parts[0].uppercase()
             val rawPath = parts[1].substringBefore("?")
+            val query = parts[1].substringAfter("?", "")
 
             val headerMap = headers.drop(1).mapNotNull { line ->
                 val idx = line.indexOf(':')
@@ -205,6 +219,11 @@ class LocalRoomHostServer(
             // WebSocket Upgrade
             if (headerMap["upgrade"]?.equals("websocket", ignoreCase = true) == true) {
                 val wsKey = headerMap["sec-websocket-key"]
+                if (!isAuthorized(query)) {
+                    writeHttpError(output, 403, "Forbidden")
+                    socket.close()
+                    return
+                }
                 if (!wsKey.isNullOrBlank()) {
                     handleWebSocket(socket, input, output, wsKey)
                     return
@@ -216,11 +235,14 @@ class LocalRoomHostServer(
                     serveSatelliteHtml(output)
                 }
                 rawPath == "/api/room-info" -> {
-                    serveRoomInfo(output)
+                    if (!isAuthorized(query)) writeHttpError(output, 403, "Forbidden")
+                    else serveRoomInfo(output)
                 }
                 rawPath == "/api/audio-stream" -> {
                     if (method == "OPTIONS") {
                         writeCorsPreflight(output)
+                    } else if (!isAuthorized(query)) {
+                        writeHttpError(output, 403, "Forbidden")
                     } else {
                         proxyAudioStream(method, headerMap["range"], output)
                     }

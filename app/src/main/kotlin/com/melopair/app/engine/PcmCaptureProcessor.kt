@@ -35,6 +35,7 @@ class PcmCaptureProcessor : BaseAudioProcessor() {
         return inputAudioFormat
     }
 
+    @android.annotation.SuppressLint("MissingSuperCall")
     override fun isActive(): Boolean = captureEnabled && inputAudioFormat != AudioFormat.NOT_SET
 
     override fun queueInput(inputBuffer: ByteBuffer) {

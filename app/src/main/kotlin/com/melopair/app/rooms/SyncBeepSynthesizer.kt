@@ -28,7 +28,7 @@ object SyncBeepSynthesizer {
         }
     }
 
-    fun play1kHzChime() {
+    suspend fun play1kHzChime() {
         runCatching {
             val totalSamples = (SAMPLE_RATE * DURATION_MS) / 1000
             val fadeSamples = (SAMPLE_RATE * 5) / 1000 // 5ms cosine fade in/out
@@ -63,7 +63,7 @@ object SyncBeepSynthesizer {
 
             track.write(pcm, 0, pcm.size)
             track.play()
-            Thread.sleep((DURATION_MS + 30).toLong())
+            delay((DURATION_MS + 30).toLong())
             track.stop()
             track.release()
         }
@@ -95,7 +95,6 @@ object SyncBeepSynthesizer {
                 }
                 val captureBuf = ShortArray(SAMPLE_RATE / 2) // 500 ms window
                 recorder.startRecording()
-                val startNs = android.os.SystemClock.elapsedRealtimeNanos()
                 play1kHzChime()
                 var totalRead = 0
                 while (totalRead < captureBuf.size) {
@@ -116,9 +115,7 @@ object SyncBeepSynthesizer {
                     }
                 }
                 if (peakIdx < 0 || peakAbs < 1200) return@runCatching null
-                val measuredMs = ((peakIdx.toDouble() / SAMPLE_RATE) * 1000.0).toLong().coerceIn(0L, 250L)
-                val _elapsed = (android.os.SystemClock.elapsedRealtimeNanos() - startNs) / 1_000_000L
-                if (_elapsed > 0) measuredMs else measuredMs
+                ((peakIdx.toDouble() / SAMPLE_RATE) * 1000.0).toLong().coerceIn(0L, 250L)
             }.getOrNull()
             kotlinx.coroutines.withContext(Dispatchers.Main) {
                 onResult(result)

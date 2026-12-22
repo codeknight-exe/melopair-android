@@ -25,6 +25,7 @@ import kotlin.math.tanh
  * (or AAC-LC fallback) via Android [MediaCodec] and streams batched binary packets over
  * the room's cloud WebSocket.
  */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class LiveAudioBroadcaster(
     private val scope: CoroutineScope,
     private val tapA: LiveRoomAudioTap,

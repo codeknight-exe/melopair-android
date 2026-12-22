@@ -59,6 +59,9 @@ class KaraokeVocalCutProcessor : BaseAudioProcessor() {
         return inputAudioFormat
     }
 
+    // Deliberate: the processor is active whenever it is enabled and configured, not
+    // only while a buffer is queued, so the base class implementation is not called.
+    @android.annotation.SuppressLint("MissingSuperCall")
     override fun isActive(): Boolean = enabled && inputAudioFormat != AudioFormat.NOT_SET
 
     private fun configureBassPassThrough(rate: Int) {

@@ -896,7 +896,7 @@ fun NowPlayingSheet(
 
                     DrawerPillTab(
                         icon = Icons.Default.GraphicEq,
-                        label = "Boom 3D",
+                        label = "Audio Lab",
                         selected = showBoom3dSheet || playerState.boom3dActive,
                         accentColor = primary,
                         isLite = isLite,

@@ -55,7 +55,8 @@ class TactileHaptics(context: Context) {
     @Volatile
     private var lastPulseAtMs: Long = 0L
 
-    private val supportsAmplitude: Boolean = vibrator?.hasAmplitudeControl() == true
+    private val supportsAmplitude: Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && vibrator?.hasAmplitudeControl() == true
 
     fun setIntensity(value: HapticsIntensity) {
         intensity = value

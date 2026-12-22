@@ -62,11 +62,19 @@ object MeloPairAudioCache {
     }
 
     /**
-     * Updates Lite Mode status and adjusts cache eviction threshold accordingly.
+     * Updates the Lite Mode budget for the cache. Media3's evictor is fixed when the
+     * [SimpleCache] is created, so a change only takes effect if the cache has not been
+     * opened yet; otherwise it applies on the next process start.
      */
     fun setLiteMode(enabled: Boolean) {
+        val changed = isLiteModeActive != enabled
         isLiteModeActive = enabled
-        Log.i(TAG, "AudioCache Lite Mode set to $enabled (Target: ${if (enabled) "250MB" else "2GB"})")
+        val budget = if (enabled) "250MB" else "2GB"
+        if (changed && simpleCache != null) {
+            Log.i(TAG, "Lite Mode $enabled: cache budget $budget applies on next app start (evictor already configured)")
+        } else {
+            Log.i(TAG, "Lite Mode $enabled (cache budget $budget)")
+        }
     }
 
     /**
@@ -250,10 +258,12 @@ private class ChunkedGoogleVideoDataSource(
         if (totalContentLength == C.LENGTH_UNSET.toLong()) {
             val contentRange = upstream.responseHeaders["Content-Range"]?.firstOrNull()
                 ?: upstream.responseHeaders["content-range"]?.firstOrNull()
-            val slashIdx = contentRange?.lastIndexOf('/') ?: -1
-            if (slashIdx >= 0 && slashIdx + 1 < contentRange!!.length) {
-                contentRange.substring(slashIdx + 1).trim().toLongOrNull()?.let { total ->
-                    totalContentLength = total
+            if (contentRange != null) {
+                val slashIdx = contentRange.lastIndexOf('/')
+                if (slashIdx >= 0 && slashIdx + 1 < contentRange.length) {
+                    contentRange.substring(slashIdx + 1).trim().toLongOrNull()?.let { total ->
+                        totalContentLength = total
+                    }
                 }
             }
         }

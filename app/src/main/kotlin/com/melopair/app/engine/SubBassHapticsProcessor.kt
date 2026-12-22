@@ -74,6 +74,7 @@ class SubBassHapticsProcessor : BaseAudioProcessor() {
         return inputAudioFormat
     }
 
+    @android.annotation.SuppressLint("MissingSuperCall")
     override fun isActive(): Boolean = enabled && inputAudioFormat != AudioFormat.NOT_SET
 
     private fun configureLowPass(rate: Int) {

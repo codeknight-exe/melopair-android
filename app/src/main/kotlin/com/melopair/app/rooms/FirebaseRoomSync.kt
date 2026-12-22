@@ -4,6 +4,7 @@ import android.util.Log
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.melopair.app.model.Track
+import com.melopair.app.network.CloudflareConfig
 import com.melopair.app.network.MeloPairNetwork
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -16,17 +17,17 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
 /**
- * Reliable HTTPS room state sync via Cloudflare Pages (`https://melopair-rooms.pages.dev`).
+ * Reliable HTTPS room state sync via the MeloPair Cloudflare Worker
+ * (`https://melopair-cloudflare.melopair.workers.dev`).
  *
- * Neither Android nor Browser guests ever hit `*.workers.dev` directly on mobile networks;
- * `melopair-rooms.pages.dev/api/room/{code}/state` runs on Cloudflare's edge and syncs
- * with the Durable Object server-to-server.
+ * `/api/room/{code}/state` is served by the Worker and forwards to the Durable Object,
+ * so guests that cannot keep a WebSocket open still get host state.
  */
 class FirebaseRoomSync {
 
     companion object {
         private const val TAG = "FirebaseRoomSync"
-        const val BASE_URL = "https://melopair-rooms.pages.dev"
+        val BASE_URL: String = CloudflareConfig.BASE_URL
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
     }
 

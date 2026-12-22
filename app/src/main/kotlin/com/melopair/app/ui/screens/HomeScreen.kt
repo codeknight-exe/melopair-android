@@ -504,7 +504,81 @@ fun HomeScreen(
                 }
             }
 
-            // 2. Mood Filter Pills (active: #FF9A76 + #000000 SemiBold; inactive: Glass Card Fill + 80% white)
+            // 2. Continue Listening - one tap back into the last (or current) track
+            val continueTrack = playerState.currentTrack ?: feedHistorySnapshot.firstOrNull()
+            if (continueTrack != null) {
+                item(key = "continue_listening") {
+                    com.melopair.app.ui.components.LiquidGlassSurface(
+                        isLiteMode = isLite,
+                        shape = RoundedCornerShape(18.dp),
+                        cornerRadiusDp = 18.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 6.dp)
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                viewModel.playTrack(continueTrack)
+                            }
+                    ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AsyncImage(
+                            model = continueTrack.effectiveArtwork,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(52.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "CONTINUE LISTENING",
+                                color = Color(0xFF71717A),
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.sp
+                            )
+                            Text(
+                                text = continueTrack.title,
+                                color = Color.White,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = continueTrack.artist,
+                                color = Color(0xFFA1A1AA),
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(primary),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.PlayArrow,
+                                contentDescription = "Resume",
+                                tint = onPrimary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                    }
+                }
+            }
+
+            // 3. Mood Filter Pills (active: #FF9A76 + #000000 SemiBold; inactive: Glass Card Fill + 80% white)
             item {
                 val moodChips = listOf("Energize", "Relax", "Workout", "Commute", "Focus", "Party")
                 Spacer(modifier = Modifier.height(10.dp))
@@ -676,7 +750,7 @@ fun HomeScreen(
                 item {
                     Spacer(modifier = Modifier.height(28.dp))
                     Text(
-                        text = "SPEED DIAL",
+                        text = "QUICK PICKS",
                         color = Color(0xFFA1A1AA),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,

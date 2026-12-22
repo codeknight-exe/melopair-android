@@ -14,6 +14,7 @@ import com.melopair.app.service.MeloPairPlaybackService
 /**
  * MeloPair Compact Glass Widget (4x1) + central updater for the MeloPair Widget Pack.
  */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class MeloPairWidgetProvider : AppWidgetProvider() {
 
     companion object {

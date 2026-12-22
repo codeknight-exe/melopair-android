@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -32,6 +33,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
+import java.security.MessageDigest
 
 /**
  * GitHub Releases in-app update checker, notification dispatcher, and APK downloader/installer.
@@ -301,6 +303,10 @@ class GitHubUpdateManager(
             openReleasePage()
             return
         }
+        if (!apkUrl.startsWith("https://", ignoreCase = true)) {
+            _updateState.update { it.copy(errorMessage = "Update rejected: download URL is not HTTPS.") }
+            return
+        }
 
         val cleanRemote = _updateState.value.latestVersion
             .trim()
@@ -406,9 +412,63 @@ class GitHubUpdateManager(
         }
     }
 
+    /**
+     * The APK must be signed by the same certificate as the installed app before it is
+     * handed to the package installer. Android enforces this on update, but checking
+     * here turns a silent install failure into an explicit error and blocks installing
+     * a differently-signed package as a separate app.
+     */
+    private fun hasTrustedSigner(apk: File): Boolean {
+        return try {
+            val pm = context.packageManager
+            val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                PackageManager.GET_SIGNING_CERTIFICATES
+            } else {
+                @Suppress("DEPRECATION")
+                PackageManager.GET_SIGNATURES
+            }
+            val archive = pm.getPackageArchiveInfo(apk.absolutePath, flags) ?: return false
+            if (archive.packageName != context.packageName) return false
+            val installed = pm.getPackageInfo(context.packageName, flags)
+            val archiveDigests = signerDigests(archive)
+            val installedDigests = signerDigests(installed)
+            archiveDigests.isNotEmpty() && archiveDigests == installedDigests
+        } catch (e: Exception) {
+            Log.w(TAG, "APK signer verification failed: ${e.message}")
+            false
+        }
+    }
+
+    private fun signerDigests(info: PackageInfo): Set<String> {
+        val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            // Current signers only: comparing history would reject a valid rotated-key update.
+            info.signingInfo?.apkContentsSigners
+        } else {
+            @Suppress("DEPRECATION")
+            info.signatures
+        }
+        return signatures.orEmpty().map { sha256(it.toByteArray()) }.toSet()
+    }
+
+    private fun sha256(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(bytes)
+            .joinToString("") { "%02x".format(it) }
+
     fun installApk(file: File, activity: Activity? = null) {
         try {
             if (!file.exists()) return
+            if (!hasTrustedSigner(file)) {
+                runCatching { file.delete() }
+                _updateState.update {
+                    it.copy(
+                        isDownloading = false,
+                        downloadedApkFile = null,
+                        errorMessage = "Update rejected: the APK is not signed by the same key as this app."
+                    )
+                }
+                return
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
                 !context.packageManager.canRequestPackageInstalls()
             ) {

@@ -160,6 +160,7 @@ class Spatial3DAudioProcessor : BaseAudioProcessor() {
         return inputAudioFormat
     }
 
+    @android.annotation.SuppressLint("MissingSuperCall")
     override fun isActive(): Boolean {
         // When 3D & 8D are disabled, Media3 DefaultAudioSink completely bypasses this processor
         // with zero-copy, bit-exact native output directly to hardware AudioTrack.

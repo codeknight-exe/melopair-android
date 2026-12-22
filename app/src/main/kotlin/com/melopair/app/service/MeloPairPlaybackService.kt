@@ -59,6 +59,7 @@ import com.melopair.app.rooms.RoomSyncManager
 import com.melopair.app.rooms.RoomSyncState
 import com.melopair.app.sensors.PaceLockManager
 import com.melopair.app.settings.SettingsRepository
+import com.melopair.app.cache.MeloPairAudioCache
 import com.melopair.app.cache.RecentPlayHistoryStore
 import com.melopair.app.innertube.InnerTubeAudioPlugin
 import com.melopair.app.innertube.RelatedGraphRadioFetcher
@@ -153,6 +154,9 @@ class MeloPairPlaybackService : MediaSessionService() {
     private var roomNudgeJob: Job? = null
     private var paceLockJob: Job? = null
     private var analysisJob: Job? = null
+    private var recoveryJob: Job? = null
+    private var radioRetryJob: Job? = null
+    private var radioRetryAttempt: Int = 0
 
     // Native StateFlow for Jetpack Compose UI
     private val _uiState = MutableStateFlow(PlayerUiState())
@@ -345,24 +349,13 @@ class MeloPairPlaybackService : MediaSessionService() {
             }
         setMediaNotificationProvider(notificationProvider)
 
-        audioEngine = DualDeckAudioEngine(applicationContext, scope)
+        // The audio cache evictor is configured once at first use, so Lite Mode must be
+        // applied BEFORE the engine (and therefore the cache) is constructed.
         val initialLite = MeloThemePreferences.getInitialLiteMode(this)
+        MeloPairAudioCache.setLiteMode(initialLite)
+        audioEngine = DualDeckAudioEngine(applicationContext, scope)
         audioEngine.isLiteMode = initialLite
 
-        // Launch cleanup: cancel any leftover stem separation WorkManager jobs and reclaim stem/model storage
-        scope.launch(Dispatchers.IO) {
-            runCatching {
-                val workManager = androidx.work.WorkManager.getInstance(applicationContext)
-                workManager.cancelAllWorkByTag("melopair_stem_separation")
-                workManager.cancelAllWork()
-            }
-            runCatching {
-                java.io.File(applicationContext.filesDir, "models").takeIf { it.exists() }?.deleteRecursively()
-            }
-            runCatching {
-                java.io.File(applicationContext.cacheDir, "melopair_stems").takeIf { it.exists() }?.deleteRecursively()
-            }
-        }
         setupAudioEngineListener()
         setupRoomSync()
         setupHaptics()
@@ -584,7 +577,9 @@ class MeloPairPlaybackService : MediaSessionService() {
                     prev.copy(
                         currentTrack = track,
                         queue = ArrayList(nativeQueue),
-                        currentIndex = resolvedIdx
+                        currentIndex = resolvedIdx,
+                        isResolvingTrack = false,
+                        lastPlaybackError = null
                     )
                 }
                 if (!isApplyingRemoteState && roomSyncManager.isHost) {
@@ -686,9 +681,14 @@ class MeloPairPlaybackService : MediaSessionService() {
                         scope.launch(Dispatchers.Main) {
                             advanceNextTrack()
                         }
+                    } else if (consecutiveErrorCount <= 8) {
+                        val delayMs = (15_000L * (consecutiveErrorCount - 3)).coerceAtMost(60_000L)
+                        Log.e(TAG, "AudioEngine error limit reached ($consecutiveErrorCount/8). Scheduling recovery in ${delayMs}ms.")
+                        schedulePlaybackRecovery("Playback interrupted: $message", delayMs)
                     } else {
-                        Log.e(TAG, "AudioEngine encountered 3 consecutive errors. Pausing playback loop.")
+                        Log.e(TAG, "AudioEngine still failing after 8 attempts. Pausing playback loop.")
                         consecutiveErrorCount = 0
+                        _uiState.update { it.copy(lastPlaybackError = "Playback stopped after repeated errors: $message") }
                         audioEngine.pause()
                     }
                 }
@@ -712,6 +712,64 @@ class MeloPairPlaybackService : MediaSessionService() {
                 forwardingPlayer?.notifyDeckOrMetadataChanged()
                 _uiState.update { it.copy(activeDeck = newActiveDeckId) }
             }
+
+            override fun onPlaybackStalled(track: Track?, positionMs: Long) {
+                if (track == null || isApplyingRemoteState) return
+                Log.w(TAG, "Playback stalled at ${positionMs}ms on '${track.title}'. Refreshing stream.")
+                if (recoveryJob?.isActive == true) return
+                recoveryJob = scope.launch(Dispatchers.Main) {
+                    recoverTrackPlayback(track, positionMs)
+                }
+            }
+        }
+    }
+
+    /**
+     * Re-resolves a dead stream (expired URL, dropped CDN connection) and resumes the
+     * same track at [fromPositionMs]. Used by the stall watchdog and error recovery.
+     */
+    private suspend fun recoverTrackPlayback(track: Track, fromPositionMs: Long) {
+        _uiState.update { it.copy(isResolvingTrack = true, lastPlaybackError = null) }
+        val streamResult = withContext(Dispatchers.IO) {
+            visitorSessionManager.invalidate()
+            innerTube.invalidateCache(track.effectiveId)
+            MeloPairAudioCache.removeTrackEntries(applicationContext, track.effectiveId, track.streamUrl)
+            innerTube.resolveAudioStream(
+                videoId = track.effectiveId,
+                isLiteMode = audioEngine.isLiteMode,
+                forceRefresh = true,
+                fallbackTitle = track.title,
+                fallbackArtist = track.artist
+            ) ?: innerTube.searchAndResolveSaavnFallback(track.title, track.artist, audioEngine.isLiteMode)
+        }
+        if (streamResult == null || streamResult.url.isBlank()) {
+            Log.e(TAG, "Recovery failed: no stream for '${track.title}'")
+            _uiState.update {
+                it.copy(
+                    isResolvingTrack = false,
+                    lastPlaybackError = "Could not resume '${track.title}'. Check your connection."
+                )
+            }
+            return
+        }
+        track.streamUrl = streamResult.url
+        track.userAgent = streamResult.userAgent
+        consecutiveErrorCount = 0
+        radioRetryAttempt = 0
+        val epoch = audioEngine.nextTransitionEpoch()
+        audioEngine.commitTrackTransition(track, streamResult.url, streamResult.userAgent, 0f, isManual = false, epoch = epoch)
+        if (fromPositionMs > 1000L) audioEngine.seekTo(fromPositionMs)
+    }
+
+    private fun schedulePlaybackRecovery(reason: String, delayMs: Long) {
+        _uiState.update { it.copy(lastPlaybackError = reason) }
+        if (recoveryJob?.isActive == true) return
+        recoveryJob = scope.launch(Dispatchers.Main) {
+            Log.i(TAG, "Playback recovery scheduled in ${delayMs}ms")
+            kotlinx.coroutines.delay(delayMs)
+            val track = getCurrentTrack() ?: return@launch
+            val positionMs = audioEngine.getCurrentPositionMs()
+            recoverTrackPlayback(track, positionMs)
         }
     }
 
@@ -1072,6 +1130,7 @@ class MeloPairPlaybackService : MediaSessionService() {
         requestCentralizedAudioFocus()
         ensureServiceStarted()
 
+        _uiState.update { it.copy(isResolvingTrack = true) }
         activePlaybackJob = scope.launch(Dispatchers.Main) {
             try {
                 if (epoch != audioEngine.transitionEpoch.get()) {
@@ -1136,10 +1195,16 @@ class MeloPairPlaybackService : MediaSessionService() {
                     if (consecutiveErrorCount <= 3) {
                         audioEngine.resetTransitionInProgress("resolveAndCommitTrack failed resolve retry advance ($consecutiveErrorCount/3)")
                         advanceNextTrack(isManual = false)
+                    } else if (consecutiveErrorCount <= 8) {
+                        val delayMs = (15_000L * (consecutiveErrorCount - 3)).coerceAtMost(60_000L)
+                        Log.e(TAG, "Native stream resolution failed ($consecutiveErrorCount/8). Scheduling recovery in ${delayMs}ms.")
+                        audioEngine.resetTransitionInProgress("resolveAndCommitTrack failed resolve recovery scheduled")
+                        schedulePlaybackRecovery("Could not start playback: stream unavailable", delayMs)
                     } else {
-                        Log.e(TAG, "Native stream resolution failed 3 consecutive times. Pausing auto-advance.")
+                        Log.e(TAG, "Native stream resolution failed 8 consecutive times. Pausing auto-advance.")
                         consecutiveErrorCount = 0
                         audioEngine.resetTransitionInProgress("resolveAndCommitTrack failed resolve limit reached")
+                        _uiState.update { it.copy(lastPlaybackError = "Could not start playback after repeated attempts.") }
                         audioEngine.pause()
                     }
                 }
@@ -1149,6 +1214,8 @@ class MeloPairPlaybackService : MediaSessionService() {
             } catch (t: Throwable) {
                 audioEngine.resetTransitionInProgress("resolveAndCommitTrack exception: ${t.message} (epoch=$epoch)")
                 throw t
+            } finally {
+                _uiState.update { it.copy(isResolvingTrack = false) }
             }
         }
     }
@@ -1304,6 +1371,7 @@ class MeloPairPlaybackService : MediaSessionService() {
                         )
                     }
                     if (radioTracks.isNotEmpty()) {
+                        radioRetryAttempt = 0
                         synchronized(nativeQueue) {
                             nativeQueue.addAll(radioTracks)
                         }
@@ -1315,13 +1383,36 @@ class MeloPairPlaybackService : MediaSessionService() {
                                 playCurrentTrackNative()
                             }
                         }
+                    } else {
+                        withContext(Dispatchers.Main) { scheduleRadioRetry() }
                     }
                 } catch (e: Exception) {
                     Log.w(TAG, "Failed expanding radio queue: ${e.message}")
+                    withContext(Dispatchers.Main) { scheduleRadioRetry() }
                 } finally {
                     isFetchingRadio = false
                 }
             }
+        }
+    }
+
+    /**
+     * Auto-radio can fail transiently (bot checks, flaky network). Retry a few times
+     * with backoff instead of leaving the queue ended and playback silently stopped.
+     */
+    private fun scheduleRadioRetry() {
+        if (radioRetryAttempt >= 3) {
+            radioRetryAttempt = 0
+            _uiState.update { it.copy(lastPlaybackError = "Auto-radio could not find more tracks.") }
+            return
+        }
+        radioRetryAttempt++
+        val delayMs = 20_000L * radioRetryAttempt
+        Log.w(TAG, "Auto-radio empty; retry $radioRetryAttempt/3 in ${delayMs}ms")
+        radioRetryJob?.cancel()
+        radioRetryJob = scope.launch(Dispatchers.Main) {
+            kotlinx.coroutines.delay(delayMs)
+            checkRadioQueueNeeded(forceFetch = true)
         }
     }
 
@@ -1726,8 +1817,8 @@ class MeloPairPlaybackService : MediaSessionService() {
                     roomSyncManager.loadLatencyNudgeForDevice(audioEngine.getCurrentOutputDeviceKey())
                     startRoomDriftLoop()
                 } else {
+                    // Leaving a room must not drop the locks that keep normal playback alive.
                     releaseRoomLocks()
-        releasePlaybackLocks()
                     stopRoomDriftLoop()
                 }
             }
@@ -2249,6 +2340,8 @@ class MeloPairPlaybackService : MediaSessionService() {
         roomNudgeJob?.cancel()
         paceLockJob?.cancel()
         analysisJob?.cancel()
+        recoveryJob?.cancel()
+        radioRetryJob?.cancel()
         runCatching { paceLock.stop() }
         runCatching { haptics.cancel() }
         runCatching { roomSyncManager.disconnect() }

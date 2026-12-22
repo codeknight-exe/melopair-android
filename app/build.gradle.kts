@@ -14,9 +14,10 @@ android {
   defaultConfig {
     applicationId = "com.melopair.app"
     minSdk = 24
-    targetSdk = 35
-    versionCode = 16
-    versionName = "4.3.4"
+    targetSdk = 36
+    versionCode = 17
+    versionName = "4.3.5"
+    testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
     ndk {
       abiFilters.addAll(listOf("arm64-v8a", "armeabi-v7a", "x86_64"))
@@ -111,6 +112,12 @@ dependencies {
   // Local tests & Coroutines test
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)
+
+  // Instrumented tests (run on a device/emulator)
+  androidTestImplementation(libs.androidx.test.ext.junit)
+  androidTestImplementation(libs.androidx.test.runner)
+  androidTestImplementation(libs.androidx.test.rules)
+  androidTestImplementation(libs.androidx.compose.ui.test.junit4)
 
   // Media3 & ExoPlayer for Background Playback, Audio Session & FX
   implementation(libs.androidx.media)

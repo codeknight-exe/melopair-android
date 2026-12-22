@@ -14,6 +14,8 @@ class RoomProtocolTest {
         val target = RoomProtocol.parseJoinTarget("melopair://room/123456")
         assertEquals(RoomTransport.CLOUD_RELAY, target?.transport)
         assertEquals("123456", target?.roomCode)
+        val named = RoomProtocol.parseJoinTarget("melopair://room/MP-9A2F")
+        assertEquals("MP-9A2F", named?.roomCode)
     }
 
     @Test
@@ -160,5 +162,25 @@ class RoomProtocolTest {
     fun `rejects non state messages`() {
         val json = JsonParser.parseString("""{"type":"member_join"}""").asJsonObject
         assertNull(RoomProtocol.parseRoomState(json, 0L))
+    }
+
+    @Test
+    fun `lan join url carries the host capability token`() {
+        val target = RoomProtocol.parseJoinTarget(
+            "http://192.168.1.7:38472/room/MP-1234?token=deadbeef1234"
+        )
+        assertEquals(RoomTransport.DESKTOP_HOST, target?.transport)
+        assertEquals("MP-1234", target?.roomCode)
+        assertEquals("192.168.1.7:38472", target?.hostAddress)
+        assertEquals("deadbeef1234", target?.hostToken)
+    }
+
+    @Test
+    fun `lan join url without token still parses`() {
+        val target = RoomProtocol.parseJoinTarget("http://192.168.1.7:38472/room/93411")
+        assertEquals(RoomTransport.DESKTOP_HOST, target?.transport)
+        assertEquals("93411", target?.roomCode)
+        assertEquals("", target?.hostToken)
+        assertEquals("", RoomProtocol.hostTokenFrom("http://192.168.1.7:38472/room/93411"))
     }
 }

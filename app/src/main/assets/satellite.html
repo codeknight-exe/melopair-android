@@ -141,6 +141,16 @@
       audio.crossOrigin = 'anonymous';
       audio.preservesPitch = true;
 
+      // Per-host capability token: the host embeds it in the join URL/QR code and every
+      // API/WebSocket request must present it, so random LAN devices cannot listen in
+      // or drive the room.
+      const HOST_TOKEN = new URLSearchParams(location.search).get('token') || '';
+      const tokenParam = HOST_TOKEN ? `token=${encodeURIComponent(HOST_TOKEN)}` : '';
+      const withToken = (url) => {
+        if (!tokenParam) return url;
+        return url + (url.includes('?') ? '&' : '?') + tokenParam;
+      };
+
       const statusText = document.getElementById('statusText');
       const roomBadge = document.getElementById('roomBadge');
       const artImg = document.getElementById('artImg');
@@ -221,7 +231,7 @@
           await ctx.resume();
         }
         if (!audio.src) {
-          audio.src = `/api/audio-stream?t=${Date.now()}`;
+          audio.src = withToken(`/api/audio-stream?t=${Date.now()}`);
           audio.load();
         }
         await audio.play();
@@ -280,15 +290,8 @@
 
       async function syncClock() {
         try {
-          const r = await fetch('https://orbit-57cd6-default-rtdb.firebaseio.com/.info/serverTimeOffset.json');
-          if (r.ok) {
-            const v = await r.json();
-            if (typeof v === 'number') { serverOffsetMs = v; return; }
-          }
-        } catch {}
-        try {
           const t0 = Date.now();
-          const r = await fetch('/api/room-info', { method: 'HEAD' });
+          const r = await fetch(withToken('/api/room-info'), { method: 'HEAD' });
           const d = r.headers.get('Date');
           if (d) {
             const t1 = Date.now();
@@ -389,7 +392,7 @@
         if (Array.isArray(msg.queue)) renderQueue(msg.queue);
 
         if ((trackChanged || streamJustBecameReady) && streamReady && (audioUnlocked || userEnabledAudio)) {
-          audio.src = `/api/audio-stream?t=${Date.now()}`;
+          audio.src = withToken(`/api/audio-stream?t=${Date.now()}`);
           audio.load();
           if (msg.isPlaying) {
             startAndVerifyAudioPlayback().catch((err) => {
@@ -448,7 +451,7 @@
 
       function connectWs() {
         const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-        ws = new WebSocket(`${proto}//${location.host}`);
+        ws = new WebSocket(withToken(`${proto}//${location.host}`));
         ws.onopen = () => {
           statusText.textContent = 'Connected to Android Host';
           ws.send(JSON.stringify({ type: 'member_join', deviceName: 'Web Satellite', platform: 'web' }));
@@ -555,7 +558,7 @@
           if (ctx && ctx.state !== 'running') {
             await ctx.resume();
           }
-          audio.src = `/api/audio-stream?t=${Date.now()}`;
+          audio.src = withToken(`/api/audio-stream?t=${Date.now()}`);
           audio.load();
           await audio.play();
           if (ctx && ctx.state === 'running') {

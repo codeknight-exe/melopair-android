@@ -12,7 +12,7 @@ Native Kotlin & Jetpack Compose Android music player with dual-deck equal-power 
 - **Networking:** OkHttp, YouTube Music InnerTube API (`VISIONOS`, `ANDROID_VR`, `ANDROID`, `IOS` client cascade) with JioSaavn fallback
 - **Caching / Offline:** Media3 `SimpleCache` (`MeloPairAudioCache`), LRU memory cache, offline downloads
 - **Remote Config / Rooms:** Cloudflare Worker (`cloudflare-worker/`), Firebase Room Sync, local room host server
-- **SDK Targets:** `minSdk 24`, `targetSdk 35`, `compileSdk 36`
+- **SDK Targets:** `minSdk 24`, `targetSdk 36`, `compileSdk 36`
 
 ## Key Features
 - **Dual-Deck Audio Engine (`DualDeckAudioEngine.kt`):** Two independent `ExoPlayer` decks (`deckA` / `deckB`) for gapless preloading and equal-power sinusoidal crossfading (`cos` / `sin`).
@@ -64,3 +64,6 @@ For release builds, configure signing locally via `keystore.properties` (exclude
 ## Notes
 - Sensitive files (`keystore.properties`, `*.jks`, `*.keystore`, `local.properties`, `*.apk`, `build/`) are ignored by `.gitignore`.
 - See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for third-party licenses.
+
+## License
+- GNU General Public License v3.0. See [LICENSE](LICENSE).

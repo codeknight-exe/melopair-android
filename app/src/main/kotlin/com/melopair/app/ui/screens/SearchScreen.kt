@@ -42,9 +42,12 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -78,6 +81,13 @@ fun SearchScreen(
     modifier: Modifier = Modifier
 ) {
     val query by viewModel.searchQuery.collectAsState()
+    // The text field is driven by local state so fast IME input can never be reordered
+    // by the ViewModel round trip. Programmatic changes (suggestion tap, clear, history)
+    // are pulled in from the flow below.
+    var queryText by remember { mutableStateOf(query) }
+    LaunchedEffect(query) {
+        if (query != queryText) queryText = query
+    }
     val suggestions by viewModel.searchSuggestions.collectAsState()
     val localHistoryMatches by viewModel.localHistoryMatches.collectAsState()
     val artistRefinementChips by viewModel.artistRefinementChips.collectAsState()
@@ -109,8 +119,11 @@ fun SearchScreen(
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
             OutlinedTextField(
-                value = query,
-                onValueChange = { viewModel.onSearchQueryChanged(it) },
+                value = queryText,
+                onValueChange = {
+                    queryText = it
+                    viewModel.onSearchQueryChanged(it)
+                },
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = { Text("Search songs, artists, albums...", color = TextMuted, fontSize = 14.sp) },
                 leadingIcon = {

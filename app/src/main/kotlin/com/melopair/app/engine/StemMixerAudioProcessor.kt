@@ -104,6 +104,7 @@ class StemMixerAudioProcessor : BaseAudioProcessor() {
         return inputAudioFormat
     }
 
+    @android.annotation.SuppressLint("MissingSuperCall")
     override fun isActive(): Boolean = inputAudioFormat != AudioFormat.NOT_SET
 
     private fun configureFilters(rate: Int) {

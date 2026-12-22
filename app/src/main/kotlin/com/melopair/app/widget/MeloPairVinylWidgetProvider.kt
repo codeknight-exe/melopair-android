@@ -13,6 +13,7 @@ import com.melopair.app.service.MeloPairPlaybackService
  * MeloPair Vinyl Studio Card Widget (4x2) with blurred album art backdrop,
  * ambient glow, live decorated active lyric line, and progress bar.
  */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class MeloPairVinylWidgetProvider : AppWidgetProvider() {
 
     companion object {

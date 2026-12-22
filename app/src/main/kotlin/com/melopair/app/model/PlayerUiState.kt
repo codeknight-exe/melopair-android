@@ -26,6 +26,10 @@ data class PlayerUiState(
     val lyricsOffsetSec: Double = 0.0,
     val isSponsorBlockSkipping: Boolean = false,
     val lastSponsorBlockCategory: String? = null,
+    /** True while a tapped track is resolving its stream, before audio starts. */
+    val isResolvingTrack: Boolean = false,
+    /** User-visible playback problem (stall recovery failed, stream errors, ...). */
+    val lastPlaybackError: String? = null,
     val roomId: String? = null,
     val isRoomHost: Boolean = false,
     val isDownloaded: Boolean = false,

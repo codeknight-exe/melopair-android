@@ -35,7 +35,9 @@ enum class RoomDriftAction { NONE, NUDGE, SEEK }
 data class RoomJoinTarget(
     val transport: RoomTransport,
     val roomCode: String,
-    val hostAddress: String = ""
+    val hostAddress: String = "",
+    /** Capability token from the LAN join URL; required by the embedded host server. */
+    val hostToken: String = ""
 ) {
     val isLan: Boolean get() = transport == RoomTransport.DESKTOP_HOST
 }
@@ -183,6 +185,13 @@ object RoomProtocol {
             input = input.substring(QR_PREFIX.length)
         }
 
+        // App deep link: melopair://room/CODE
+        val deepLink = Regex("^melopair://room/([A-Za-z0-9_-]+)", RegexOption.IGNORE_CASE).find(input)
+        if (deepLink != null) {
+            val code = sanitizeCode(deepLink.groupValues[1])
+            return if (code.isNotEmpty()) RoomJoinTarget(RoomTransport.CLOUD_RELAY, code) else null
+        }
+
         // Clickable HTTPS join link (workers.dev or legacy pages.dev)
         val cloudJoinSegment = Regex(
             "^https?://(?:melopair-cloudflare\\.melopair\\.workers\\.dev|melopair-rooms\\.pages\\.dev)/join/([A-Za-z0-9_-]+)(?:[/?#].*)?$",
@@ -199,8 +208,11 @@ object RoomProtocol {
         if (roomSegment != null) {
             val code = roomSegment.groupValues[1].uppercase()
             val host = hostPortFrom(input)
-            return if (host.isNotEmpty()) RoomJoinTarget(RoomTransport.DESKTOP_HOST, code, host)
-            else RoomJoinTarget(RoomTransport.CLOUD_RELAY, code)
+            return if (host.isNotEmpty()) {
+                RoomJoinTarget(RoomTransport.DESKTOP_HOST, code, host, hostTokenFrom(input))
+            } else {
+                RoomJoinTarget(RoomTransport.CLOUD_RELAY, code)
+            }
         }
 
         val parts = input.split(Regex("\\s+")).filter { it.isNotBlank() }
@@ -216,13 +228,19 @@ object RoomProtocol {
         val embeddedHost = hostPortFrom(single)
         if (embeddedHost.isNotEmpty() && single.contains(":")) {
             val code = sanitizeCode(single.substringAfterLast("/"))
-            if (code.isNotEmpty()) return RoomJoinTarget(RoomTransport.DESKTOP_HOST, code, embeddedHost)
+            if (code.isNotEmpty()) {
+                return RoomJoinTarget(RoomTransport.DESKTOP_HOST, code, embeddedHost, hostTokenFrom(single))
+            }
         }
 
         val code = sanitizeCode(single)
         if (code.isEmpty()) return null
         return RoomJoinTarget(RoomTransport.CLOUD_RELAY, code)
     }
+
+    /** Extracts `?token=...` from a LAN join URL; absent -> "". */
+    fun hostTokenFrom(value: String): String =
+        Regex("[?&]token=([A-Za-z0-9]+)").find(value)?.groupValues?.get(1).orEmpty()
 
     /** `http://1.2.3.4:38472/room/X` -> `1.2.3.4:38472`; bare codes -> "". */
     fun hostPortFrom(value: String): String {

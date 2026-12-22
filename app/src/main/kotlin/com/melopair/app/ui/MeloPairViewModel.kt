@@ -76,6 +76,7 @@ data class DiscoveredLanRoom(
     val port: Int
 )
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class MeloPairViewModel(application: Application) : AndroidViewModel(application) {
 
     private val context = application.applicationContext
@@ -1286,10 +1287,6 @@ class MeloPairViewModel(application: Application) : AndroidViewModel(application
 
     fun sendRoomChat(text: String) {
         MeloPairPlaybackService.instance?.roomSyncManager?.sendChatMessage(text)
-    }
-
-    fun setRoomPin(pin: String) {
-        MeloPairPlaybackService.instance?.roomSyncManager?.setRoomPin(pin)
     }
 
     fun calibrateSpeakerOffset() {

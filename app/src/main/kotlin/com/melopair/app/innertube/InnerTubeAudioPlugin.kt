@@ -42,6 +42,9 @@ class InnerTubeAudioPlugin(private val context: Context) {
         private const val TAG = "InnerTubeAudioPlugin"
         private const val CACHE_TTL_MS = 4 * 60 * 60 * 1000L // 4 Hours TTL
         private const val EXPIRY_SAFETY_MARGIN_MS = 10 * 60 * 1000L // Invalidate 10 min before expire=
+        // A just-resolved URL is trusted without an extra 1 KB pre-flight request, which
+        // removes a full network round trip from every repeat tap / queue transition.
+        private const val CACHE_TRUST_WINDOW_MS = 90_000L
         private const val STREAM_PREWARM_TTL_MS = 25 * 60 * 1000L // 25 Minutes Prewarm TTL
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
 
@@ -323,9 +326,10 @@ class InnerTubeAudioPlugin(private val context: Context) {
                     (now - cached.timestamp) >= CACHE_TTL_MS
                 }
 
-                if (cached.url.isNotBlank() && !isExpired && validateAudioStreamUrl(cached.url, cached.headers)) {
+                val freshlyResolved = (now - cached.timestamp) < CACHE_TRUST_WINDOW_MS
+                if (cached.url.isNotBlank() && !isExpired && (freshlyResolved || validateAudioStreamUrl(cached.url, cached.headers))) {
                     MeloPairNetwork.activeUserAgent = cached.userAgent
-                    Log.d(TAG, "⚡ Instant Validated Cache Hit for $cacheKey (0ms)")
+                    Log.d(TAG, "⚡ Instant Cache Hit for $cacheKey (fresh=$freshlyResolved)")
                     return@withContext cached
                 } else {
                     Log.w(TAG, "Cached stream URL invalid/expired for $cacheKey (isExpired=$isExpired). Purging.")
@@ -987,9 +991,7 @@ class InnerTubeAudioPlugin(private val context: Context) {
                 .header("Origin", "https://music.youtube.com")
                 .header("Referer", "https://music.youtube.com/")
 
-            if (!visitorData.isNullOrBlank()) {
-                reqBuilder.header("X-Goog-Visitor-Id", visitorData!!)
-            }
+            visitorData?.takeIf { it.isNotBlank() }?.let { reqBuilder.header("X-Goog-Visitor-Id", it) }
 
             val response = client.newCall(reqBuilder.build()).execute()
             if (!response.isSuccessful) {
@@ -1184,9 +1186,7 @@ class InnerTubeAudioPlugin(private val context: Context) {
                 .header("Origin", "https://music.youtube.com")
                 .header("Referer", "https://music.youtube.com/")
 
-            if (!visitorData.isNullOrBlank()) {
-                reqBuilder.header("X-Goog-Visitor-Id", visitorData!!)
-            }
+            visitorData?.takeIf { it.isNotBlank() }?.let { reqBuilder.header("X-Goog-Visitor-Id", it) }
 
             val response = client.newCall(reqBuilder.build()).execute()
             if (!response.isSuccessful) {
@@ -1314,9 +1314,7 @@ class InnerTubeAudioPlugin(private val context: Context) {
                 .header("Origin", "https://music.youtube.com")
                 .header("Referer", "https://music.youtube.com/")
 
-            if (!visitorData.isNullOrBlank()) {
-                reqBuilder.header("X-Goog-Visitor-Id", visitorData!!)
-            }
+            visitorData?.takeIf { it.isNotBlank() }?.let { reqBuilder.header("X-Goog-Visitor-Id", it) }
 
             val response = client.newCall(reqBuilder.build()).execute()
             if (!response.isSuccessful) {
@@ -1377,9 +1375,7 @@ class InnerTubeAudioPlugin(private val context: Context) {
                 .header("Origin", "https://music.youtube.com")
                 .header("Referer", "https://music.youtube.com/")
 
-            if (!visitorData.isNullOrBlank()) {
-                reqBuilder.header("X-Goog-Visitor-Id", visitorData!!)
-            }
+            visitorData?.takeIf { it.isNotBlank() }?.let { reqBuilder.header("X-Goog-Visitor-Id", it) }
 
             val response = client.newCall(reqBuilder.build()).execute()
             if (!response.isSuccessful) {
@@ -1542,7 +1538,7 @@ class InnerTubeAudioPlugin(private val context: Context) {
                 .header("X-YouTube-Client-Version", "1.20260213.01.00")
                 .header("Origin", "https://music.youtube.com")
                 .header("Referer", "https://music.youtube.com/")
-            if (!visitorData.isNullOrBlank()) req.header("X-Goog-Visitor-Id", visitorData!!)
+            visitorData?.takeIf { it.isNotBlank() }?.let { req.header("X-Goog-Visitor-Id", it) }
 
             val res = client.newCall(req.build()).execute()
             if (!res.isSuccessful) { res.close(); return@withContext null }
@@ -1615,7 +1611,7 @@ class InnerTubeAudioPlugin(private val context: Context) {
                 .header("X-YouTube-Client-Version", "1.20260213.01.00")
                 .header("Origin", "https://music.youtube.com")
                 .header("Referer", "https://music.youtube.com/")
-            if (!visitorData.isNullOrBlank()) req.header("X-Goog-Visitor-Id", visitorData!!)
+            visitorData?.takeIf { it.isNotBlank() }?.let { req.header("X-Goog-Visitor-Id", it) }
 
             val res = client.newCall(req.build()).execute()
             if (!res.isSuccessful) { res.close(); return@withContext null }
@@ -1683,7 +1679,7 @@ class InnerTubeAudioPlugin(private val context: Context) {
                 .header("X-YouTube-Client-Version", "1.20260213.01.00")
                 .header("Origin", "https://music.youtube.com")
                 .header("Referer", "https://music.youtube.com/")
-            if (!visitorData.isNullOrBlank()) req.header("X-Goog-Visitor-Id", visitorData!!)
+            visitorData?.takeIf { it.isNotBlank() }?.let { req.header("X-Goog-Visitor-Id", it) }
 
             val res = client.newCall(req.build()).execute()
             if (!res.isSuccessful) { res.close(); return@withContext null }
@@ -1762,7 +1758,7 @@ class InnerTubeAudioPlugin(private val context: Context) {
                 .header("X-YouTube-Client-Version", "1.20260213.01.00")
                 .header("Origin", "https://music.youtube.com")
                 .header("Referer", "https://music.youtube.com/")
-            if (!visitorData.isNullOrBlank()) req.header("X-Goog-Visitor-Id", visitorData!!)
+            visitorData?.takeIf { it.isNotBlank() }?.let { req.header("X-Goog-Visitor-Id", it) }
 
             val res = client.newCall(req.build()).execute()
             if (!res.isSuccessful) { res.close(); return@withContext ChartsResult(countryCode) }
@@ -1814,7 +1810,7 @@ class InnerTubeAudioPlugin(private val context: Context) {
                 .header("X-YouTube-Client-Version", "1.20260213.01.00")
                 .header("Origin", "https://music.youtube.com")
                 .header("Referer", "https://music.youtube.com/")
-            if (!visitorData.isNullOrBlank()) req.header("X-Goog-Visitor-Id", visitorData!!)
+            visitorData?.takeIf { it.isNotBlank() }?.let { req.header("X-Goog-Visitor-Id", it) }
 
             val res = client.newCall(req.build()).execute()
             if (res.isSuccessful) {

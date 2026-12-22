@@ -90,7 +90,9 @@ class AuthRepository(private val context: Context, private val scope: CoroutineS
         }
     }
 
-    private val prefs: SharedPreferences = SecurityManager.getEncryptedPrefs(context)
+    // Keystore-backed prefs are expensive to open; keep them off the main thread and
+    // out of construction so app startup never blocks on disk/keystore I/O.
+    private val prefs: SharedPreferences by lazy { SecurityManager.getEncryptedPrefs(context) }
     private val client = MeloPairNetwork.okHttpClient
 
     // Serialises refresh calls so several concurrent sync/presence requests do not
@@ -104,7 +106,7 @@ class AuthRepository(private val context: Context, private val scope: CoroutineS
     val currentUser: StateFlow<AuthUser?> = _currentUser.asStateFlow()
 
     init {
-        restoreSession()
+        scope.launch(Dispatchers.IO) { restoreSession() }
     }
 
     private fun restoreSession() {
@@ -442,8 +444,10 @@ class AuthRepository(private val context: Context, private val scope: CoroutineS
     }
 
     fun signOut() {
-        prefs.edit().clear().apply()
-        scope.launch { signInAnonymously() }
+        scope.launch(Dispatchers.IO) {
+            prefs.edit().clear().apply()
+            signInAnonymously()
+        }
     }
 
     suspend fun syncLikedTrackToCloud(track: Track, isLiked: Boolean) = withContext(Dispatchers.IO) {

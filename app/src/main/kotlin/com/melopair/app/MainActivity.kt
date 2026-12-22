@@ -114,11 +114,13 @@ import com.melopair.app.ui.theme.rememberAlbumAccentColor
 import com.melopair.app.ui.theme.tactilePress
 import androidx.compose.material3.MaterialTheme
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class MainActivity : ComponentActivity() {
 
     private val viewModel: MeloPairViewModel by viewModels()
     private var isServiceBound = false
     private var mediaControllerFuture: ListenableFuture<MediaController>? = null
+    private var playbackServiceRequested = false
 
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -149,32 +151,22 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
 
-        // Request POST_NOTIFICATIONS runtime permission on Android 13+ (API 33+)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
-        }
-
-        // Bind the playback service and connect MediaController so MediaSessionService posts lockscreen controls
-        val serviceIntent = Intent(this, MeloPairPlaybackService::class.java)
-        bindService(serviceIntent, serviceConnection, Context.BIND_AUTO_CREATE)
-        val sessionToken = SessionToken(this, ComponentName(this, MeloPairPlaybackService::class.java))
-        val controllerFuture = MediaController.Builder(this, sessionToken).buildAsync()
-        controllerFuture.addListener({
-            runCatching {
-                val controller = controllerFuture.get()
-                Log.d("MeloPairNotif", "MediaController connected: session=${controller.connectedToken?.packageName}")
-            }.onFailure { e ->
-                Log.e("MeloPairNotif", "MediaController failed to connect", e)
-            }
-        }, ContextCompat.getMainExecutor(this))
-        mediaControllerFuture = controllerFuture
-
         handleRoomDeepLink(intent)
         handleUpdateNotificationIntent(intent)
 
         setContent {
+            // Ask for notification permission AFTER the first frame: launching the
+            // permission dialog from onCreate paused the activity before it composed.
+            LaunchedEffect(Unit) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    ContextCompat.checkSelfPermission(
+                        this@MainActivity,
+                        Manifest.permission.POST_NOTIFICATIONS
+                    ) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
             val playerState by viewModel.playerUiState.collectAsState()
             val dynamicPrimary = rememberAlbumAccentColor(playerState.currentTrack?.effectiveArtwork)
             MeloPairTheme(
@@ -199,6 +191,36 @@ class MainActivity : ComponentActivity() {
         viewModel.currentTab.value = 3
         viewModel.roomCodeInput.value = target.roomCode
         viewModel.joinRoom(target.roomCode)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Bind only after the first frame: constructing the dual-deck engine in the
+        // service used to block the UI for seconds on every cold start.
+        if (!playbackServiceRequested) {
+            playbackServiceRequested = true
+            android.view.Choreographer.getInstance().postFrameCallback {
+                bindPlaybackService()
+            }
+        }
+    }
+
+    private fun bindPlaybackService() {
+        val serviceIntent = Intent(this, MeloPairPlaybackService::class.java)
+        bindService(serviceIntent, serviceConnection, Context.BIND_AUTO_CREATE)
+        isServiceBound = true
+
+        val sessionToken = SessionToken(this, ComponentName(this, MeloPairPlaybackService::class.java))
+        val controllerFuture = MediaController.Builder(this, sessionToken).buildAsync()
+        controllerFuture.addListener({
+            runCatching {
+                val controller = controllerFuture.get()
+                Log.d("MeloPairNotif", "MediaController connected: session=${controller.connectedToken?.packageName}")
+            }.onFailure { e ->
+                Log.e("MeloPairNotif", "MediaController failed to connect", e)
+            }
+        }, ContextCompat.getMainExecutor(this))
+        mediaControllerFuture = controllerFuture
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -517,25 +539,22 @@ fun MainContent(viewModel: MeloPairViewModel) {
 
                                 // 5. Floating Pill Bottom Navigation Dock (height = 60.dp, RoundedCornerShape(30.dp))
                                 val dockShape = RoundedCornerShape(30.dp)
-                                val liteDockRim = remember {
-                                    Brush.linearGradient(listOf(Color(0xFF242429), Color(0xFF242429)))
-                                }
-                                Row(
+                                LiquidGlassSurface(
+                                    isLiteMode = isLite,
+                                    shape = dockShape,
+                                    cornerRadiusDp = 30.dp,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(start = 20.dp, end = 20.dp, bottom = 12.dp)
                                         .height(60.dp)
-                                        .clip(dockShape)
-                                        .background(if (isLite) Color(0xFF101013) else FloatingDockFill)
-                                        .border(
-                                            1.dp,
-                                            if (isLite) liteDockRim else FloatingDockRimBrush,
-                                            dockShape
-                                        )
-                                        .padding(horizontal = 10.dp),
-                                    horizontalArrangement = Arrangement.SpaceEvenly,
-                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(horizontal = 10.dp),
+                                        horizontalArrangement = Arrangement.SpaceEvenly,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
                                     // Slot 1: Home
                                     Box(
                                         modifier = Modifier
@@ -547,12 +566,20 @@ fun MainContent(viewModel: MeloPairViewModel) {
                                             },
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Icon(
-                                            imageVector = if (selectedTab == 0) Icons.Filled.Home else Icons.Outlined.Home,
-                                            contentDescription = "Home",
-                                            tint = if (selectedTab == 0) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.65f),
-                                            modifier = Modifier.size(23.dp)
-                                        )
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Icon(
+                                                imageVector = if (selectedTab == 0) Icons.Filled.Home else Icons.Outlined.Home,
+                                                contentDescription = "Home",
+                                                tint = if (selectedTab == 0) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.65f),
+                                                modifier = Modifier.size(22.dp)
+                                            )
+                                            Text(
+                                                text = "Home",
+                                                color = if (selectedTab == 0) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.55f),
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                        }
                                     }
 
                                     // Slot 2: Search
@@ -566,12 +593,20 @@ fun MainContent(viewModel: MeloPairViewModel) {
                                             },
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Icon(
-                                            imageVector = if (selectedTab == 1) Icons.Filled.Search else Icons.Outlined.Search,
-                                            contentDescription = "Search",
-                                            tint = if (selectedTab == 1) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.65f),
-                                            modifier = Modifier.size(23.dp)
-                                        )
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Icon(
+                                                imageVector = if (selectedTab == 1) Icons.Filled.Search else Icons.Outlined.Search,
+                                                contentDescription = "Search",
+                                                tint = if (selectedTab == 1) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.65f),
+                                                modifier = Modifier.size(22.dp)
+                                            )
+                                            Text(
+                                                text = "Search",
+                                                color = if (selectedTab == 1) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.55f),
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                        }
                                     }
 
                                     // Slot 3: Centered 44.dp Circular Album-Art Orb
@@ -631,12 +666,20 @@ fun MainContent(viewModel: MeloPairViewModel) {
                                             },
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Icon(
-                                            imageVector = if (selectedTab == 2) Icons.Filled.LibraryMusic else Icons.Outlined.LibraryMusic,
-                                            contentDescription = "Library",
-                                            tint = if (selectedTab == 2) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.65f),
-                                            modifier = Modifier.size(23.dp)
-                                        )
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Icon(
+                                                imageVector = if (selectedTab == 2) Icons.Filled.LibraryMusic else Icons.Outlined.LibraryMusic,
+                                                contentDescription = "Library",
+                                                tint = if (selectedTab == 2) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.65f),
+                                                modifier = Modifier.size(22.dp)
+                                            )
+                                            Text(
+                                                text = "Library",
+                                                color = if (selectedTab == 2) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.55f),
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                        }
                                     }
 
                                     // Slot 5: Melo Rooms
@@ -650,12 +693,21 @@ fun MainContent(viewModel: MeloPairViewModel) {
                                             },
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Icon(
-                                            imageVector = if (selectedTab == 3) Icons.Filled.Groups else Icons.Outlined.Groups,
-                                            contentDescription = "Rooms",
-                                            tint = if (selectedTab == 3) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.65f),
-                                            modifier = Modifier.size(23.dp)
-                                        )
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Icon(
+                                                imageVector = if (selectedTab == 3) Icons.Filled.Groups else Icons.Outlined.Groups,
+                                                contentDescription = "Rooms",
+                                                tint = if (selectedTab == 3) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.65f),
+                                                modifier = Modifier.size(22.dp)
+                                            )
+                                            Text(
+                                                text = "Rooms",
+                                                color = if (selectedTab == 3) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.55f),
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                        }
+                                    }
                                     }
                                 }
                             }
