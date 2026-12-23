@@ -42,7 +42,6 @@ import com.melopair.app.auth.AuthRepository
 import com.melopair.app.db.MeloPairDatabase
 import com.melopair.app.engine.BpmAnalyzer
 import com.melopair.app.engine.DualDeckAudioEngine
-import com.melopair.app.haptics.HapticsIntensity
 import com.melopair.app.haptics.TactileHaptics
 import com.melopair.app.network.TrackMetaRepository
 import com.melopair.app.recommendation.EnergyArcBuilder
@@ -1807,13 +1806,15 @@ class MeloPairPlaybackService : MediaSessionService() {
         }
     }
 
-    fun setHapticsIntensity(mode: HapticsIntensity) {
-        haptics.setIntensity(mode)
-        audioEngine.setHapticsEnabled(mode != HapticsIntensity.OFF, threshold = mode.threshold)
+    fun setHapticsStrength(percent: Int) {
+        val value = percent.coerceIn(0, 100)
+        val intensity = value / 100f
+        haptics.setIntensity(intensity)
+        audioEngine.setHapticsEnabled(value > 0, threshold = haptics.detectionThreshold())
         audioEngine.setHapticsKickListener(
-            if (mode == HapticsIntensity.OFF) null else { strength -> haptics.onKickDetected(strength) }
+            if (value == 0) null else { strength -> haptics.onKickDetected(strength) }
         )
-        _uiState.update { it.copy(hapticsIntensity = mode.name) }
+        _uiState.update { it.copy(hapticsStrength = value) }
     }
 
     fun setLyricLoop(startMs: Long, endMs: Long) {
@@ -1942,7 +1943,7 @@ class MeloPairPlaybackService : MediaSessionService() {
     private fun observeSoloSettings() {
         scope.launch {
             settingsRepository.settings.collect { settings ->
-                setHapticsIntensity(HapticsIntensity.fromName(settings.hapticsIntensity))
+                setHapticsStrength(settings.hapticsStrength)
                 if (settings.paceLockEnabled != paceLock.isRunning()) {
                     setPaceLockEnabled(settings.paceLockEnabled)
                 }

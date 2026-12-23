@@ -55,7 +55,7 @@ data class PlayerUiState(
     val karaokeMode: Boolean = false,
     val paceLockEnabled: Boolean = false,
     val cadenceSpm: Int = 0,
-    val hapticsIntensity: String = "OFF",
+    val hapticsStrength: Int = 0,
     val loopStartMs: Long = -1L,
     val loopEndMs: Long = -1L,
     val energyArcMode: String = "WARM_UP_PEAK_COOL_DOWN",

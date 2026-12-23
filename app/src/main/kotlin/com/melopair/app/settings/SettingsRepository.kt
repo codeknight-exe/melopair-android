@@ -91,7 +91,8 @@ data class MeloPairSettings(
 
     // 7. Solo & Audio Intelligence
     val paceLockEnabled: Boolean = false,
-    val hapticsIntensity: String = "OFF",
+    /** 0 = off, 100 = maximum. */
+    val hapticsStrength: Int = 0,
     val energyArcMode: String = "WARM_UP_PEAK_COOL_DOWN",
 
     // 8. Search History
@@ -128,7 +129,8 @@ class SettingsRepository(
         val BT_AUTO_RESUME = booleanPreferencesKey("bluetooth_auto_resume")
         val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
         val PACE_LOCK = booleanPreferencesKey("pace_lock_enabled")
-        val HAPTICS_INTENSITY = stringPreferencesKey("haptics_intensity")
+        val HAPTICS_INTENSITY = stringPreferencesKey("haptics_intensity") // legacy preset, migrated below
+        val HAPTICS_STRENGTH = intPreferencesKey("haptics_strength")
         val ENERGY_ARC_MODE = stringPreferencesKey("energy_arc_mode")
         val RECENT_SEARCHES = stringPreferencesKey("recent_searches")
     }
@@ -167,7 +169,11 @@ class SettingsRepository(
                 bluetoothAutoResume = prefs[Keys.BT_AUTO_RESUME] ?: false,
                 keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: false,
                 paceLockEnabled = prefs[Keys.PACE_LOCK] ?: false,
-                hapticsIntensity = prefs[Keys.HAPTICS_INTENSITY] ?: "OFF",
+                hapticsStrength = prefs[Keys.HAPTICS_STRENGTH] ?: when (prefs[Keys.HAPTICS_INTENSITY]) {
+                    "SUBTLE" -> 45
+                    "CLUB" -> 100
+                    else -> 0
+                },
                 energyArcMode = prefs[Keys.ENERGY_ARC_MODE] ?: "WARM_UP_PEAK_COOL_DOWN",
                 recentSearches = prefs[Keys.RECENT_SEARCHES]
                     ?.split("\n")
@@ -217,7 +223,8 @@ class SettingsRepository(
     fun updateBluetoothAutoResume(enabled: Boolean) = update { it[Keys.BT_AUTO_RESUME] = enabled }
     fun updateKeepScreenOn(enabled: Boolean) = update { it[Keys.KEEP_SCREEN_ON] = enabled }
     fun updatePaceLock(enabled: Boolean) = update { it[Keys.PACE_LOCK] = enabled }
-    fun updateHapticsIntensity(value: String) = update { it[Keys.HAPTICS_INTENSITY] = value }
+    fun updateHapticsStrength(value: Int) =
+        update { it[Keys.HAPTICS_STRENGTH] = value.coerceIn(0, 100) }
     fun updateEnergyArcMode(value: String) = update { it[Keys.ENERGY_ARC_MODE] = value }
 
     fun addRecentSearch(query: String) {

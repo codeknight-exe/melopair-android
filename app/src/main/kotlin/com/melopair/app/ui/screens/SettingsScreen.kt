@@ -1,6 +1,5 @@
 package com.melopair.app.ui.screens
 
-import com.melopair.app.haptics.HapticsIntensity
 
 import android.app.Activity
 import android.widget.Toast
@@ -292,14 +291,13 @@ fun SettingsScreen(
                         accent = cyan,
                         onCheckedChange = { viewModel.settingsRepository.updatePitchLock(it) }
                     )
-                    SettingsOptionSelector(
+                    SettingsSliderRow(
                         title = "Tactile Sub-Bass Haptics",
-                        options = HapticsIntensity.entries.map { it.label },
-                        selectedIndex = HapticsIntensity.entries.indexOf(
-                            HapticsIntensity.fromName(settings.hapticsIntensity)
-                        ),
+                        valueLabel = if (settings.hapticsStrength == 0) "Off" else "${settings.hapticsStrength}%",
+                        value = settings.hapticsStrength.toFloat(),
+                        range = 0f..100f,
                         accent = cyan,
-                        onSelect = { viewModel.setHapticsIntensity(HapticsIntensity.entries[it]) }
+                        onValueChange = { viewModel.setHapticsStrength(it.toInt()) }
                     )
                     androidx.compose.material3.TextButton(
                         onClick = { viewModel.testHaptics() },

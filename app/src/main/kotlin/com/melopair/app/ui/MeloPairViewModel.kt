@@ -41,7 +41,6 @@ import com.melopair.app.model.PlayerUiState
 import com.melopair.app.model.Track
 import com.melopair.app.network.MeloPairNetwork
 import com.melopair.app.offline.OfflineDownloadManager
-import com.melopair.app.haptics.HapticsIntensity
 import com.melopair.app.recommendation.EnergyArcMode
 import com.melopair.app.recommendation.HomeFeedEngine
 import com.melopair.app.recommendation.HomeFeedState
@@ -1645,9 +1644,9 @@ class MeloPairViewModel(application: Application) : AndroidViewModel(application
         MeloPairPlaybackService.instance?.setPaceLockEnabled(enabled)
     }
 
-    fun setHapticsIntensity(mode: HapticsIntensity) {
-        settingsRepository.updateHapticsIntensity(mode.name)
-        MeloPairPlaybackService.instance?.setHapticsIntensity(mode)
+    fun setHapticsStrength(percent: Int) {
+        settingsRepository.updateHapticsStrength(percent)
+        MeloPairPlaybackService.instance?.setHapticsStrength(percent)
     }
 
     private val hapticsTester by lazy {

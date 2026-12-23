@@ -9,17 +9,6 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.util.Log
 
-enum class HapticsIntensity(val label: String, val scale: Float, val threshold: Float) {
-    OFF("Off", 0f, 1f),
-    SUBTLE("Subtle", 0.45f, 0.10f),
-    CLUB("Club", 1f, 0.04f);
-
-    companion object {
-        fun fromName(name: String?): HapticsIntensity =
-            entries.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: OFF
-    }
-}
-
 /**
  * Tactile Sub-Bass Haptics.
  *
@@ -48,8 +37,9 @@ class TactileHaptics(context: Context) {
         }
     }.getOrNull()
 
+    /** 0 = off, 1 = maximum. Drives both sensitivity and vibration amplitude. */
     @Volatile
-    var intensity: HapticsIntensity = HapticsIntensity.OFF
+    var intensity: Float = 0f
         private set
 
     @Volatile
@@ -66,26 +56,28 @@ class TactileHaptics(context: Context) {
                 vibrator?.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_THUD) == true
             }.getOrDefault(false)
 
-    fun setIntensity(value: HapticsIntensity) {
-        intensity = value
+    fun setIntensity(value: Float) {
+        intensity = value.coerceIn(0f, 1f)
     }
+
+    /** Higher intensity lowers the bar for what counts as a kick (0.12 → 0.02). */
+    fun detectionThreshold(): Float = (0.12f - 0.10f * intensity).coerceIn(0.02f, 0.12f)
 
     /** Safe to call from the audio thread - hops to the main thread. */
     fun onKickDetected(strength: Float) {
-        if (intensity == HapticsIntensity.OFF) return
+        if (intensity <= 0f) return
         mainHandler.post { fire(strength) }
     }
 
     private fun fire(strength: Float) {
-        val mode = intensity
-        if (mode == HapticsIntensity.OFF) return
-        if (strength < mode.threshold) return
+        if (intensity <= 0f) return
+        if (strength < detectionThreshold()) return
 
         val now = System.currentTimeMillis()
         if (now - lastPulseAtMs < MIN_INTERVAL_MS) return
         lastPulseAtMs = now
 
-        val scale = (strength * mode.scale).coerceIn(0.12f, 1f)
+        val scale = (strength * (0.4f + 0.6f * intensity)).coerceIn(0.12f, 1f)
         vibrate(durationMs = (18L + (30L * scale)).toLong(), scale = scale)
     }
 
