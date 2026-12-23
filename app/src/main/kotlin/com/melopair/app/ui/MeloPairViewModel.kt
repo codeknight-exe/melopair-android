@@ -1650,9 +1650,18 @@ class MeloPairViewModel(application: Application) : AndroidViewModel(application
         MeloPairPlaybackService.instance?.setHapticsIntensity(mode)
     }
 
+    private val hapticsTester by lazy {
+        com.melopair.app.haptics.TactileHaptics(context)
+    }
+
     /** One-shot vibration so users can check their motor/system independent of the music. */
     fun testHaptics() {
-        MeloPairPlaybackService.instance?.testHaptics()
+        val fired = hapticsTester.testVibrate()
+        android.widget.Toast.makeText(
+            context,
+            if (fired) "Vibration sent" else "No working vibrator found on this device",
+            android.widget.Toast.LENGTH_SHORT
+        ).show()
     }
 
     fun setLyricLoop(startMs: Long, endMs: Long) {

@@ -1803,11 +1803,6 @@ class MeloPairPlaybackService : MediaSessionService() {
         }
     }
 
-    /** One-shot vibration for the Settings test button. */
-    fun testHaptics() {
-        haptics.testVibrate()
-    }
-
     fun setHapticsIntensity(mode: HapticsIntensity) {
         haptics.setIntensity(mode)
         audioEngine.setHapticsEnabled(mode != HapticsIntensity.OFF)

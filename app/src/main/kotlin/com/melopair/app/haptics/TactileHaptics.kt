@@ -105,26 +105,35 @@ class TactileHaptics(context: Context) {
      * Fires one strong pattern regardless of the music detector, so the Settings
      * test button can tell "motor/system is off" apart from "no bass detected".
      */
-    fun testVibrate() {
-        val device = vibrator ?: return
-        if (!device.hasVibrator()) return
-        runCatching {
-            when {
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> {
-                    val effect = VibrationEffect.startComposition()
+    fun testVibrate(): Boolean {
+        val device = vibrator ?: return false
+        if (!device.hasVibrator()) return false
+
+        // Try the fancy composition first, then fall back to a plain buzz: some
+        // devices expose a vibrator but reject specific primitives.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val composed = runCatching {
+                device.vibrate(
+                    VibrationEffect.startComposition()
                         .addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, 1f, 0)
                         .addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.8f, 60)
                         .compose()
-                    device.vibrate(effect)
-                }
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ->
-                    device.vibrate(VibrationEffect.createOneShot(120L, VibrationEffect.DEFAULT_AMPLITUDE))
-                else -> {
-                    @Suppress("DEPRECATION")
-                    device.vibrate(120L)
-                }
+                )
             }
-        }.onFailure { Log.w(TAG, "test vibration rejected: ${it.message}") }
+            if (composed.isSuccess) return true
+            Log.w(TAG, "composition rejected: ${composed.exceptionOrNull()?.message}")
+        }
+
+        val plain = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                device.vibrate(VibrationEffect.createOneShot(300L, VibrationEffect.DEFAULT_AMPLITUDE))
+            } else {
+                @Suppress("DEPRECATION")
+                device.vibrate(300L)
+            }
+        }
+        if (plain.isFailure) Log.w(TAG, "one-shot rejected: ${plain.exceptionOrNull()?.message}")
+        return plain.isSuccess
     }
 
     fun cancel() {
