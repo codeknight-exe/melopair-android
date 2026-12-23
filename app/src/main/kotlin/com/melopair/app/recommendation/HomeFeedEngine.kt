@@ -141,7 +141,10 @@ class HomeFeedEngine(
                     val frecency = playCount * exp(-ageHours / 168.0)
                     val likedBoost = if (id in likedIds) 1.5 else 0.0
                     val todBoost = timeOfDayAffinityBoost(track, isDaytimeHighEnergy, isLateNight)
-                    track to (frecency + likedBoost + todBoost)
+                    // Imported taste is a prior, so it nudges Quick Picks without overruling behavior.
+                    val priorBoost =
+                        TastePrior.boost(tasteScoringEngine.getTastePrior(), id, track.artist) / 20.0
+                    track to (frecency + likedBoost + todBoost + priorBoost)
                 }
                 .sortedByDescending { it.second }
                 .map { it.first }
@@ -184,7 +187,22 @@ class HomeFeedEngine(
                 if (seedTrack != null) artistKey to seedTrack else null
             }
 
-            val clusterRadiosDeferred = clusterSeeds.map { (artistKey, seed) ->
+            // Imported artists get their own seed even when the local library has nothing
+            // by them, otherwise an import would be invisible for existing users.
+            val importedSeeds = priorArtists
+                .filter { artist -> clusterSeeds.none { it.first == artist } }
+                .take(2)
+                .mapNotNull { artist ->
+                    runCatching { innerTube.searchMusic(artist) }
+                        .getOrNull()
+                        ?.firstOrNull()
+                        ?.let { artist to it }
+                }
+            val allClusterSeeds = (clusterSeeds + importedSeeds)
+                .distinctBy { it.second.effectiveId }
+                .take(4)
+
+            val clusterRadiosDeferred = allClusterSeeds.map { (artistKey, seed) ->
                 async {
                     val radio = runCatching {
                         innerTube.getUpNextQueue(seed.effectiveId, seed.artist, seed.title)
@@ -201,7 +219,7 @@ class HomeFeedEngine(
                 .ifEmpty { historyTracks.take(2) }
                 .take(2)
 
-            val discoverSeeds = (clusterSeeds.map { it.second } + sessionLast2Seeds)
+            val discoverSeeds = (allClusterSeeds.map { it.second } + sessionLast2Seeds)
                 .distinctBy { it.effectiveId }
                 .take(5)
 

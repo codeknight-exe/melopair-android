@@ -1377,7 +1377,8 @@ class MeloPairViewModel(application: Application) : AndroidViewModel(application
 
     fun showTasteImport() {
         isInnerTubeConnected.value = innerTubeCookieStore.hasSession()
-        tasteImportState.update { it.copy(isSheetVisible = true) }
+        // Errors are transient feedback from the previous attempt; don't let them stick.
+        tasteImportState.update { it.copy(isSheetVisible = true, error = null) }
         refreshTasteProfile()
     }
 
