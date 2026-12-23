@@ -156,6 +156,28 @@ class TasteScoringEngine(context: Context) {
         _signalsVersion.value = _signalsVersion.value + 1L
     }
 
+    /** Explicit "less like this": weighs more than an inferred early skip. */
+    fun recordExplicitDislike(track: Track) {
+        val id = track.effectiveId
+        if (id.isBlank()) return
+        val now = System.currentTimeMillis()
+        val tSig = trackSignals.getOrPut(id) { TrackSignal() }
+        tSig.lastPlayedAtMs = now
+        tSig.earlySkipCount += 2
+        tSig.lastSkipAtMs = now
+        enforceTrackCap()
+
+        val artistKey = track.artist.trim().lowercase()
+        if (artistKey.isNotBlank()) {
+            val aSig = artistSignals.getOrPut(artistKey) { ArtistSignal() }
+            aSig.earlySkipCount += 1
+            aSig.lastTouchedAtMs = now
+            enforceArtistCap()
+        }
+        scheduleWrite()
+        _signalsVersion.value = _signalsVersion.value + 1L
+    }
+
     fun rankAndDiversify(
         candidates: List<Track>,
         activeQueueIds: Set<String>,

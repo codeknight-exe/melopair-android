@@ -160,6 +160,10 @@ class MeloPairPlaybackService : MediaSessionService() {
     private var radioRetryJob: Job? = null
     private var radioRetryAttempt: Int = 0
 
+    // Feeds real play/skip outcomes back into the recommender.
+    private var feedbackTrack: Track? = null
+    private var feedbackLastPosMs: Long = 0L
+
     // Native StateFlow for Jetpack Compose UI
     private val _uiState = MutableStateFlow(PlayerUiState())
     val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
@@ -480,6 +484,9 @@ class MeloPairPlaybackService : MediaSessionService() {
     private fun setupAudioEngineListener() {
         audioEngine.listener = object : DualDeckAudioEngine.Listener {
             override fun onProgressUpdate(progress: PlaybackProgress) {
+                if (progress.trackId.isNotBlank() && progress.trackId == feedbackTrack?.effectiveId) {
+                    feedbackLastPosMs = progress.currentPositionMs
+                }
                 val pendingSeek = pendingRoomSeekMs
                 if (pendingSeek != null && progress.durationMs > 0L) {
                     pendingRoomSeekMs = null
@@ -538,6 +545,11 @@ class MeloPairPlaybackService : MediaSessionService() {
             }
 
             override fun onTrackChanged(track: Track?) {
+                // Close out the previous track's learning signal before switching.
+                evaluatePlaybackFeedback()
+                feedbackTrack = track
+                feedbackLastPosMs = 0L
+
                 if (track != null) {
                     val safeTitle = track.title.ifBlank { "Unknown Track" }
                     val safeArtist = track.artist.ifBlank { "Unknown Artist" }
@@ -957,6 +969,44 @@ class MeloPairPlaybackService : MediaSessionService() {
         }
         _uiState.update { it.copy(queue = ArrayList(nativeQueue), currentIndex = currentIndex) }
         Log.i(TAG, "Pruned queue to a window of ${nativeQueue.size} around index $currentIndex")
+    }
+
+    private fun evaluatePlaybackFeedback() {
+        val previous = feedbackTrack ?: return
+        val durationMs = previous.durationSec * 1000L
+        when (com.melopair.app.recommendation.PlaybackFeedback.classify(feedbackLastPosMs, durationMs)) {
+            com.melopair.app.recommendation.PlaybackFeedback.Outcome.COMPLETED ->
+                tasteScoringEngine.recordCompletion(previous)
+            com.melopair.app.recommendation.PlaybackFeedback.Outcome.EARLY_SKIP ->
+                tasteScoringEngine.recordEarlySkip(previous)
+            com.melopair.app.recommendation.PlaybackFeedback.Outcome.NONE -> Unit
+        }
+    }
+
+    /** Explicit "less like this" from Up Next: teaches the ranker, then removes the track. */
+    fun dislikeTrack(track: Track) {
+        tasteScoringEngine.recordExplicitDislike(track)
+        val wasCurrent = getCurrentTrack()?.effectiveId == track.effectiveId
+
+        synchronized(nativeQueue) {
+            val idx = nativeQueue.indexOfFirst { it.effectiveId == track.effectiveId }
+            if (idx >= 0) {
+                nativeQueue.removeAt(idx)
+                if (idx < currentIndex) currentIndex--
+            }
+        }
+        _uiState.update { it.copy(queue = ArrayList(nativeQueue), currentIndex = currentIndex) }
+
+        if (wasCurrent) {
+            if (currentIndex in nativeQueue.indices) {
+                playCurrentTrackNative(
+                    crossfadeSec = audioEngine.crossfadeSeconds,
+                    isManual = true
+                )
+            } else {
+                checkRadioQueueNeeded(forceFetch = true)
+            }
+        }
     }
 
     fun playTrackAtIndex(index: Int) {

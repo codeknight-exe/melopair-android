@@ -1293,6 +1293,11 @@ class MeloPairViewModel(application: Application) : AndroidViewModel(application
         MeloPairPlaybackService.instance?.roomSyncManager?.setLowDataGuestMode(enabled)
     }
 
+    /** "Less like this" from Up Next: teaches the ranker and removes the track. */
+    fun dislikeTrack(track: Track) {
+        MeloPairPlaybackService.instance?.dislikeTrack(track)
+    }
+
     fun sendRoomChat(text: String) {
         MeloPairPlaybackService.instance?.roomSyncManager?.sendChatMessage(text)
     }

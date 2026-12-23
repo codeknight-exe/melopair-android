@@ -68,6 +68,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QueueMusic
+import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Share
@@ -185,6 +186,7 @@ fun NowPlayingSheet(
     onSeekToLyric: (Double) -> Unit,
     onQueueTrackClick: (Int) -> Unit,
     onQueueMove: (Int, Int) -> Unit = { _, _ -> },
+    onDislikeTrack: (Track) -> Unit = {},
     onPaceLockToggle: () -> Unit = {},
     onLyricLoopSet: (Double, Double) -> Unit = { _, _ -> },
     onClearLoop: () -> Unit = {},
@@ -988,7 +990,8 @@ fun NowPlayingSheet(
                 showQueueSheet = false
             },
             onQueueMove = onQueueMove,
-            onEnergyArcSort = onEnergyArcSort
+            onEnergyArcSort = onEnergyArcSort,
+            onDislikeTrack = onDislikeTrack
         )
     }
 
@@ -1824,7 +1827,8 @@ private fun UpNextQueueSheet(
     onDismiss: () -> Unit,
     onQueueTrackClick: (Int) -> Unit,
     onQueueMove: (Int, Int) -> Unit = { _, _ -> },
-    onEnergyArcSort: (EnergyArcMode) -> Unit = {}
+    onEnergyArcSort: (EnergyArcMode) -> Unit = {},
+    onDislikeTrack: (Track) -> Unit = {}
 ) {
     val isLite = playerState.isLiteMode
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -2012,6 +2016,17 @@ private fun UpNextQueueSheet(
                             fontSize = 12.sp,
                             style = TabularNumStyle
                         )
+                        IconButton(
+                            onClick = { onDislikeTrack(qTrack) },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ThumbDown,
+                                contentDescription = "Less like this",
+                                tint = Color.White.copy(alpha = 0.55f),
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
                     }
                 }
             }

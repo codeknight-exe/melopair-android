@@ -763,6 +763,7 @@ fun MainContent(viewModel: MeloPairViewModel) {
                 onSeekToLyric = { viewModel.seekToLyric(it) },
                 onQueueTrackClick = { viewModel.playFromQueueIndex(it) },
                 onQueueMove = { from, to -> viewModel.moveQueueItem(from, to) },
+                onDislikeTrack = { viewModel.dislikeTrack(it) },
                 onPaceLockToggle = {
                     viewModel.setPaceLockEnabled(!playerState.paceLockEnabled)
                 },
