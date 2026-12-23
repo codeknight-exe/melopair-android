@@ -6,6 +6,15 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.util.Log
 import com.melopair.app.model.Track
+import com.melopair.app.taste.MatchedTasteItem
+import com.melopair.app.taste.RawTasteItem
+import com.melopair.app.taste.TasteImportJob
+import com.melopair.app.taste.TasteImportStatus
+import com.melopair.app.taste.TasteMatchStatus
+import com.melopair.app.taste.TasteProfile
+import com.melopair.app.taste.TasteReviewItem
+import com.melopair.app.taste.TasteSignal
+import com.melopair.app.taste.TasteSourceId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -124,7 +133,8 @@ class MeloPairDatabase(context: Context) : SQLiteOpenHelper(context.applicationC
     companion object {
         private const val TAG = "MeloPairDatabase"
         const val DB_NAME = "melopair_native.db"
-        const val DB_VERSION = 1
+        // v2: Bring Your Taste import tables.
+        const val DB_VERSION = 2
 
         @Volatile
         private var instance: MeloPairDatabase? = null
@@ -213,11 +223,85 @@ class MeloPairDatabase(context: Context) : SQLiteOpenHelper(context.applicationC
             """.trimIndent()
         )
 
+        createTasteTables(db)
         Log.i(TAG, "MeloPair native SQLite database tables initialized.")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         // Safe forward migration without data loss
+        if (oldVersion < 2) {
+            createTasteTables(db)
+            Log.i(TAG, "Migrated database to v2: taste import tables added.")
+        }
+    }
+
+    /**
+     * Bring Your Taste tables. Raw imported items are immutable; matching results
+     * reference them and can be recomputed later without re-importing.
+     */
+    private fun createTasteTables(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS taste_import_job (
+                id TEXT PRIMARY KEY,
+                source TEXT NOT NULL,
+                status TEXT NOT NULL,
+                totalItems INTEGER NOT NULL DEFAULT 0,
+                matchedItems INTEGER NOT NULL DEFAULT 0,
+                lastOffset INTEGER NOT NULL DEFAULT 0,
+                errorMessage TEXT,
+                startedAt INTEGER NOT NULL,
+                finishedAt INTEGER
+            );
+            """.trimIndent()
+        )
+
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS taste_imported_item (
+                id TEXT PRIMARY KEY,
+                jobId TEXT NOT NULL,
+                source TEXT NOT NULL,
+                sourceId TEXT NOT NULL,
+                title TEXT NOT NULL,
+                artist TEXT NOT NULL,
+                album TEXT,
+                durationMs INTEGER NOT NULL DEFAULT 0,
+                context TEXT,
+                playedAt INTEGER,
+                weight REAL NOT NULL DEFAULT 1.0,
+                UNIQUE(source, sourceId)
+            );
+            """.trimIndent()
+        )
+
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS taste_matched_item (
+                id TEXT PRIMARY KEY,
+                importedItemId TEXT NOT NULL,
+                trackId TEXT NOT NULL,
+                confidence REAL NOT NULL,
+                status TEXT NOT NULL DEFAULT 'auto',
+                FOREIGN KEY(importedItemId) REFERENCES taste_imported_item(id) ON DELETE CASCADE
+            );
+            """.trimIndent()
+        )
+
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS taste_profile (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                version INTEGER NOT NULL,
+                vectorJson TEXT NOT NULL,
+                updatedAt INTEGER NOT NULL
+            );
+            """.trimIndent()
+        )
+
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_taste_item_job ON taste_imported_item(jobId);")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_taste_match_status ON taste_matched_item(status);")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_taste_match_track ON taste_matched_item(trackId);")
     }
 
     // =========================================================================
@@ -528,5 +612,280 @@ class MeloPairDatabase(context: Context) : SQLiteOpenHelper(context.applicationC
 
         val updatePl = ContentValues().apply { put("updatedAt", System.currentTimeMillis()) }
         db.update("playlists", updatePl, "id = ?", arrayOf(playlistId))
+    }
+
+    // =========================================================================
+    // 5. BRING YOUR TASTE DAO
+    // =========================================================================
+
+    suspend fun createTasteImportJob(job: TasteImportJob) = withContext(Dispatchers.IO) {
+        val values = ContentValues().apply {
+            put("id", job.id)
+            put("source", job.source.wire)
+            put("status", job.status.name)
+            put("totalItems", job.totalItems)
+            put("matchedItems", job.matchedItems)
+            put("lastOffset", job.lastOffset)
+            put("errorMessage", job.errorMessage)
+            put("startedAt", job.startedAtMs)
+            put("finishedAt", job.finishedAtMs)
+        }
+        writableDatabase.insertWithOnConflict("taste_import_job", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+        Unit
+    }
+
+    suspend fun updateTasteImportJob(
+        jobId: String,
+        status: TasteImportStatus,
+        totalItems: Int? = null,
+        matchedItems: Int? = null,
+        lastOffset: Int? = null,
+        errorMessage: String? = null,
+        finishedAtMs: Long? = null
+    ) = withContext(Dispatchers.IO) {
+        val values = ContentValues().apply {
+            put("status", status.name)
+            totalItems?.let { put("totalItems", it) }
+            matchedItems?.let { put("matchedItems", it) }
+            lastOffset?.let { put("lastOffset", it) }
+            if (errorMessage != null) put("errorMessage", errorMessage)
+            finishedAtMs?.let { put("finishedAt", it) }
+        }
+        writableDatabase.update("taste_import_job", values, "id = ?", arrayOf(jobId))
+        Unit
+    }
+
+    /** Stores raw items idempotently. Returns how many were new. */
+    suspend fun insertImportedTasteItems(jobId: String, items: List<RawTasteItem>): Int =
+        withContext(Dispatchers.IO) {
+            val db = writableDatabase
+            var inserted = 0
+            db.beginTransaction()
+            try {
+                for (item in items) {
+                    if (item.sourceId.isBlank()) continue
+                    val values = ContentValues().apply {
+                        put("id", "${item.source.wire}:${item.sourceId}")
+                        put("jobId", jobId)
+                        put("source", item.source.wire)
+                        put("sourceId", item.sourceId)
+                        put("title", item.title)
+                        put("artist", item.artist)
+                        put("album", item.album)
+                        put("durationMs", item.durationMs)
+                        put("context", item.context)
+                        put("playedAt", item.playedAtMs)
+                        put("weight", item.weight)
+                    }
+                    val row = db.insertWithOnConflict(
+                        "taste_imported_item", null, values, SQLiteDatabase.CONFLICT_IGNORE
+                    )
+                    if (row != -1L) {
+                        inserted++
+                    } else {
+                        // Already imported: keep the raw data, but let the newest job own it
+                        // so a re-import can still match and rebuild its profile.
+                        db.update(
+                            "taste_imported_item",
+                            ContentValues().apply { put("jobId", jobId) },
+                            "source = ? AND sourceId = ?",
+                            arrayOf(item.source.wire, item.sourceId)
+                        )
+                    }
+                }
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+            inserted
+        }
+
+    suspend fun countImportedTasteItems(jobId: String): Int = withContext(Dispatchers.IO) {
+        val cursor = readableDatabase.rawQuery(
+            "SELECT COUNT(*) FROM taste_imported_item WHERE jobId = ?",
+            arrayOf(jobId)
+        )
+        cursor.use { if (it.moveToFirst()) it.getInt(0) else 0 }
+    }
+
+    suspend fun getImportedTasteItems(jobId: String): List<RawTasteItem> = withContext(Dispatchers.IO) {
+        val list = mutableListOf<RawTasteItem>()
+        val cursor = readableDatabase.query(
+            "taste_imported_item", null, "jobId = ?", arrayOf(jobId), null, null, "playedAt DESC"
+        )
+        cursor.use {
+            while (it.moveToNext()) {
+                val source = TasteSourceId.fromWire(
+                    it.getString(it.getColumnIndexOrThrow("source"))
+                ) ?: continue
+                list.add(
+                    RawTasteItem(
+                        source = source,
+                        sourceId = it.getString(it.getColumnIndexOrThrow("sourceId")),
+                        title = it.getString(it.getColumnIndexOrThrow("title")),
+                        artist = it.getString(it.getColumnIndexOrThrow("artist")),
+                        album = it.getString(it.getColumnIndexOrThrow("album")),
+                        durationMs = it.getLong(it.getColumnIndexOrThrow("durationMs")),
+                        context = it.getString(it.getColumnIndexOrThrow("context")),
+                        playedAtMs = it.getLong(it.getColumnIndexOrThrow("playedAt")).takeIf { v -> v > 0L },
+                        weight = it.getDouble(it.getColumnIndexOrThrow("weight"))
+                    )
+                )
+            }
+        }
+        list
+    }
+
+    suspend fun saveMatchedTasteItem(match: MatchedTasteItem) = withContext(Dispatchers.IO) {
+        val values = ContentValues().apply {
+            put("id", match.id)
+            put("importedItemId", match.importedItemId)
+            put("trackId", match.trackId)
+            put("confidence", match.confidence)
+            put("status", match.status.name)
+        }
+        writableDatabase.insertWithOnConflict(
+            "taste_matched_item", null, values, SQLiteDatabase.CONFLICT_REPLACE
+        )
+        Unit
+    }
+
+    suspend fun getTasteMatches(status: TasteMatchStatus? = null): List<MatchedTasteItem> =
+        withContext(Dispatchers.IO) {
+            val list = mutableListOf<MatchedTasteItem>()
+            val cursor = if (status == null) {
+                readableDatabase.query("taste_matched_item", null, null, null, null, null, "confidence DESC")
+            } else {
+                readableDatabase.query(
+                    "taste_matched_item", null, "status = ?", arrayOf(status.name),
+                    null, null, "confidence DESC"
+                )
+            }
+            cursor.use {
+                while (it.moveToNext()) {
+                    list.add(
+                        MatchedTasteItem(
+                            id = it.getString(it.getColumnIndexOrThrow("id")),
+                            importedItemId = it.getString(it.getColumnIndexOrThrow("importedItemId")),
+                            trackId = it.getString(it.getColumnIndexOrThrow("trackId")),
+                            confidence = it.getDouble(it.getColumnIndexOrThrow("confidence")),
+                            status = TasteMatchStatus.fromName(
+                                it.getString(it.getColumnIndexOrThrow("status"))
+                            )
+                        )
+                    )
+                }
+            }
+            list
+        }
+
+    suspend fun updateTasteMatchStatus(matchId: String, status: TasteMatchStatus) =
+        withContext(Dispatchers.IO) {
+            val values = ContentValues().apply { put("status", status.name) }
+            writableDatabase.update("taste_matched_item", values, "id = ?", arrayOf(matchId))
+            Unit
+        }
+
+    /** Low-confidence matches waiting for the user's decision. */
+    suspend fun getTasteReviewItems(): List<TasteReviewItem> = withContext(Dispatchers.IO) {
+        val list = mutableListOf<TasteReviewItem>()
+        val cursor = readableDatabase.rawQuery(
+            """
+            SELECT m.id, m.trackId, m.confidence, i.title, i.artist
+            FROM taste_matched_item m
+            JOIN taste_imported_item i ON i.id = m.importedItemId
+            WHERE m.status = 'REVIEW'
+            ORDER BY m.confidence DESC
+            """.trimIndent(),
+            null
+        )
+        cursor.use {
+            while (it.moveToNext()) {
+                list.add(
+                    TasteReviewItem(
+                        matchId = it.getString(0),
+                        trackId = it.getString(1),
+                        confidence = it.getDouble(2),
+                        title = it.getString(3),
+                        artist = it.getString(4)
+                    )
+                )
+            }
+        }
+        list
+    }
+
+    /** Signals that may shape the profile: accepted matches only. */
+    suspend fun getAcceptedTasteSignals(): List<TasteSignal> = withContext(Dispatchers.IO) {
+        val list = mutableListOf<TasteSignal>()
+        val cursor = readableDatabase.rawQuery(
+            """
+            SELECT m.trackId, i.title, i.artist, i.weight, i.playedAt
+            FROM taste_matched_item m
+            JOIN taste_imported_item i ON i.id = m.importedItemId
+            WHERE m.status = 'AUTO'
+            """.trimIndent(),
+            null
+        )
+        cursor.use {
+            while (it.moveToNext()) {
+                list.add(
+                    TasteSignal(
+                        trackId = it.getString(0),
+                        title = it.getString(1),
+                        artist = it.getString(2),
+                        baseWeight = it.getDouble(3),
+                        playedAtMs = it.getLong(4).takeIf { v -> v > 0L }
+                    )
+                )
+            }
+        }
+        list
+    }
+
+    suspend fun getTasteProfile(): TasteProfile? = withContext(Dispatchers.IO) {
+        val cursor = readableDatabase.query(
+            "taste_profile", null, "id = 1", null, null, null, null
+        )
+        cursor.use {
+            if (it.moveToFirst()) {
+                TasteProfile(
+                    version = it.getInt(it.getColumnIndexOrThrow("version")),
+                    vectorJson = it.getString(it.getColumnIndexOrThrow("vectorJson")),
+                    updatedAtMs = it.getLong(it.getColumnIndexOrThrow("updatedAt"))
+                )
+            } else {
+                null
+            }
+        }
+    }
+
+    suspend fun saveTasteProfile(profile: TasteProfile) = withContext(Dispatchers.IO) {
+        val values = ContentValues().apply {
+            put("id", 1)
+            put("version", profile.version)
+            put("vectorJson", profile.vectorJson)
+            put("updatedAt", profile.updatedAtMs)
+        }
+        writableDatabase.insertWithOnConflict(
+            "taste_profile", null, values, SQLiteDatabase.CONFLICT_REPLACE
+        )
+        Unit
+    }
+
+    /** Wipes every imported item, match, job and profile for this user. */
+    suspend fun deleteAllTasteData() = withContext(Dispatchers.IO) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete("taste_matched_item", null, null)
+            db.delete("taste_imported_item", null, null)
+            db.delete("taste_import_job", null, null)
+            db.delete("taste_profile", null, null)
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        Unit
     }
 }

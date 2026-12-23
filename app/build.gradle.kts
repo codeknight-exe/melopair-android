@@ -15,9 +15,21 @@ android {
     applicationId = "com.melopair.app"
     minSdk = 24
     targetSdk = 36
-    versionCode = 17
-    versionName = "4.3.5"
+    versionCode = 18
+    versionName = "4.3.6"
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    // Optional keys come from the untracked local.properties, never from source.
+    val localProperties = Properties().apply {
+      rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+    }
+    val lastFmApiKey = (localProperties.getProperty("LASTFM_API_KEY") ?: "").replace("\"", "")
+    buildConfigField("String", "LASTFM_API_KEY", "\"$lastFmApiKey\"")
+    val spotifyClientId = (localProperties.getProperty("SPOTIFY_CLIENT_ID") ?: "").replace("\"", "")
+    buildConfigField("String", "SPOTIFY_CLIENT_ID", "\"$spotifyClientId\"")
+    // Opt-in, off unless explicitly enabled for a build.
+    val enableInnerTube = (localProperties.getProperty("ENABLE_INNERTUBE_IMPORT") ?: "false").toBoolean()
+    buildConfigField("boolean", "ENABLE_INNERTUBE_IMPORT", enableInnerTube.toString())
 
     ndk {
       abiFilters.addAll(listOf("arm64-v8a", "armeabi-v7a", "x86_64"))

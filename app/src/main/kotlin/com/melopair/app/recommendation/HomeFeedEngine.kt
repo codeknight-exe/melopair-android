@@ -3,6 +3,7 @@ package com.melopair.app.recommendation
 import com.melopair.app.cache.RecentPlayHistoryStore
 import com.melopair.app.innertube.InnerTubeAudioPlugin
 import com.melopair.app.model.Track
+import com.melopair.app.taste.TastePrior
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -72,14 +73,27 @@ class HomeFeedEngine(
         }
         val likedIds = likedTracks.mapNotNull { it.effectiveId.takeIf(String::isNotBlank) }.toSet()
         val allKnownPlayedOrLiked = playedIds + likedIds
+        val priorArtists = TastePrior.artists(tasteScoringEngine.getTastePrior(), limit = 5)
 
-        val isColdStart = historyTracks.isEmpty() && likedTracks.isEmpty() && recentIdSet.isEmpty()
+        val hasNoLocalSignal = historyTracks.isEmpty() && likedTracks.isEmpty() && recentIdSet.isEmpty()
+        val isColdStart = hasNoLocalSignal && priorArtists.isEmpty()
 
         // Fetch regional InnerTube Home + Charts in parallel with personal radio seeds
         coroutineScope {
             val baseHomeDeferred = async {
                 runCatching { innerTube.getHomeFeed(countryCode, moodFilter) }
                     .getOrNull()
+            }
+
+            // Imported taste, no local history yet: build the day-one feed from the prior.
+            if (hasNoLocalSignal && priorArtists.isNotEmpty()) {
+                val importedFeed = buildImportedTasteFeed(
+                    priorArtists = priorArtists,
+                    seenTrackIds = seenTrackIds,
+                    isDaytimeHighEnergy = isDaytimeHighEnergy,
+                    isLateNight = isLateNight
+                )
+                if (importedFeed != null) return@coroutineScope importedFeed
             }
 
             if (isColdStart) {
@@ -296,6 +310,91 @@ class HomeFeedEngine(
                 isColdStart = false
             )
         }
+    }
+
+    /**
+     * Day-one feed for a user whose only signal is an imported taste profile:
+     * search a seed track per top imported artist, expand each into a radio, and
+     * assemble Quick Picks + artist mixes. Returns null when nothing usable came back.
+     */
+    private suspend fun buildImportedTasteFeed(
+        priorArtists: List<String>,
+        seenTrackIds: LinkedHashSet<String>,
+        isDaytimeHighEnergy: Boolean,
+        isLateNight: Boolean
+    ): HomeFeedState? = coroutineScope {
+        val seeds = priorArtists.take(3).mapNotNull { artist ->
+            runCatching { innerTube.searchMusic(artist) }
+                .getOrNull()
+                ?.firstOrNull()
+                ?.let { artist to it }
+        }
+        if (seeds.isEmpty()) return@coroutineScope null
+
+        val radios = seeds.map { (artist, seed) ->
+            async {
+                Triple(
+                    artist,
+                    seed,
+                    runCatching {
+                        innerTube.getUpNextQueue(seed.effectiveId, seed.artist, seed.title)
+                    }.getOrDefault(emptyList())
+                )
+            }
+        }.awaitAll()
+
+        val quickPool = mutableListOf<Track>()
+        val mixes = mutableListOf<DailyMixShelf>()
+        for ((artist, seed, radio) in radios) {
+            val familiar = radio.filter { track ->
+                val tokens = SearchRanker.splitArtistTokens(track.artist)
+                track.artist.trim().lowercase() == artist || artist in tokens
+            }
+            quickPool += familiar.take(4)
+            quickPool += seed
+
+            val blended = (familiar.take(8) + radio.take(6) + seed)
+                .distinctBy { it.effectiveId }
+                .filter { it.effectiveId !in seenTrackIds && !tasteScoringEngine.isEarlySkipped(it) }
+            val ordered = EnergyArcBuilder.order(
+                tracks = blended,
+                seedKey = null,
+                meta = emptyMap(),
+                mode = if (isDaytimeHighEnergy) EnergyArcMode.HIGH_ENERGY else EnergyArcMode.WARM_UP_PEAK_COOL_DOWN
+            )
+            val mixTracks = takeUnique(ordered, seenTrackIds, 10)
+            if (mixTracks.isNotEmpty()) {
+                mixes.add(
+                    DailyMixShelf(
+                        id = "imported_mix_${mixes.size + 1}",
+                        title = "${formatArtistDisplay(artist)} & Friends Mix",
+                        subtitle = "Because you listen to ${formatArtistDisplay(artist)}",
+                        tracks = mixTracks
+                    )
+                )
+            }
+        }
+
+        val quickPicks = takeUnique(quickPool, seenTrackIds, 8)
+        val allRadio = radios.flatMap { it.third }
+        val speedDial = takeUnique(allRadio, seenTrackIds, 17)
+        val trendingNow = takeUnique(allRadio + quickPool, seenTrackIds, 30)
+        if (quickPicks.isEmpty() && mixes.isEmpty()) return@coroutineScope null
+
+        HomeFeedState(
+            quickPicks = quickPicks,
+            speedDial = speedDial,
+            dailyMixes = mixes,
+            discoverWeekly = emptyList(),
+            discoverSubtitle = if (isLateNight) {
+                "Late-night picks from your imported taste"
+            } else {
+                "Picks from the taste you brought with you"
+            },
+            trendingNow = trendingNow,
+            newReleases = emptyList(),
+            isColdStart = false
+        )
     }
 
     private fun deriveTopArtists(knownTracks: List<Track>): List<String> {

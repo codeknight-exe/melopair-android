@@ -2,6 +2,8 @@ package com.melopair.app.recommendation
 
 import android.content.Context
 import com.melopair.app.model.Track
+import com.melopair.app.taste.TastePrior
+import com.melopair.app.taste.TasteProfileVector
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -55,6 +57,16 @@ class TasteScoringEngine(context: Context) {
 
     private val _signalsVersion = MutableStateFlow(0L)
     val signalsVersion: StateFlow<Long> = _signalsVersion.asStateFlow()
+
+    @Volatile
+    private var tastePrior: TasteProfileVector? = null
+
+    /** Seeds ranking with an imported taste profile; null clears it. */
+    fun setTastePrior(vector: TasteProfileVector?) {
+        tastePrior = vector
+    }
+
+    fun getTastePrior(): TasteProfileVector? = tastePrior
 
     data class TrackSignalSnapshot(
         val videoId: String,
@@ -179,6 +191,8 @@ class TasteScoringEngine(context: Context) {
             if (track.artist.equals(seedArtist, ignoreCase = true)) {
                 score -= 5f // Encourage variety beyond seed artist
             }
+            // Imported taste acts as a prior on top of real behavior.
+            score += TastePrior.boost(tastePrior, track.effectiveId, track.artist)
 
             track to score
         }.sortedByDescending { it.second }.map { it.first }
@@ -282,18 +296,19 @@ class TasteScoringEngine(context: Context) {
                 SearchRanker.splitArtistTokens(artist).forEach { result.add(it) }
             }
         }
+        TastePrior.artists(tastePrior).forEach { result.add(it) }
         return result
     }
 
     fun getTopAffinityArtists(limit: Int = 5): List<String> {
-        return artistSignals.entries
+        val fromBehavior = artistSignals.entries
             .map { (artist, sig) ->
                 artist to (sig.completedCount + (sig.likedCount * 2) - sig.earlySkipCount)
             }
             .filter { it.second > 0 && it.first.isNotBlank() }
             .sortedByDescending { it.second }
-            .take(limit)
             .map { it.first }
+        return (fromBehavior + TastePrior.artists(tastePrior)).distinct().take(limit)
     }
 
     fun getTrackSignalSnapshots(): Map<String, TrackSignalSnapshot> {

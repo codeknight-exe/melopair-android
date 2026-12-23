@@ -226,6 +226,24 @@ fun SettingsScreen(
                 }
             }
 
+            // 1c. Bring Your Taste
+            item {
+                SettingsSectionCard(title = "BRING YOUR TASTE", cardBg = cardBg, border = border, accent = cyan) {
+                    Text(
+                        text = "Import your music history to personalize your feed from day one.",
+                        color = Color.White.copy(alpha = 0.7f),
+                        fontSize = 12.sp
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = { viewModel.showTasteImport() },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Import your music taste", color = cyan, fontSize = 12.sp)
+                    }
+                }
+            }
+
             // 2. Audio Engine & Equalizer
             item {
                 SettingsSectionCard(title = "AUDIO ENGINE & EQUALIZER", cardBg = cardBg, border = border, accent = cyan) {

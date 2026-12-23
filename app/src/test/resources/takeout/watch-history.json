@@ -1,0 +1,40 @@
+[
+  {
+    "header": "YouTube Music",
+    "title": "Watched Kesa",
+    "titleUrl": "https://music.youtube.com/watch?v=fNnQN8dfJrA",
+    "subtitles": [
+      { "name": "HK Dybala", "url": "https://music.youtube.com/channel/UC1" }
+    ],
+    "time": "2026-12-20T18:12:03.123Z",
+    "products": ["YouTube Music"],
+    "activityControls": ["YouTube watch history"]
+  },
+  {
+    "header": "YouTube",
+    "title": "Watched a tech review",
+    "titleUrl": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    "subtitles": [
+      { "name": "Some Creator", "url": "https://www.youtube.com/channel/UC2" }
+    ],
+    "time": "2026-12-19T10:00:00.000Z",
+    "products": ["YouTube"],
+    "activityControls": ["YouTube watch history"]
+  },
+  {
+    "header": "YouTube Music",
+    "title": "Watched Tu Hai",
+    "titleUrl": "https://music.youtube.com/watch?v=jNQXAC9IVRw",
+    "subtitles": [
+      { "name": "Darshan Raval", "url": "" }
+    ],
+    "time": "2026-12-18T09:30:00.000Z",
+    "products": ["YouTube Music"]
+  },
+  {
+    "header": "YouTube Music",
+    "title": "Watched a video that has been removed",
+    "titleUrl": "https://music.youtube.com/watch",
+    "time": "2026-12-17T08:00:00.000Z"
+  }
+]

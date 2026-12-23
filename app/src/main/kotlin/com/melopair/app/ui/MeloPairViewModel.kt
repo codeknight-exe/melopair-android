@@ -3,6 +3,7 @@ package com.melopair.app.ui
 import android.app.Activity
 import android.app.Application
 import android.content.Context
+import android.content.Intent
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.util.Log
@@ -19,6 +20,13 @@ import com.melopair.app.recommendation.TasteScoringEngine
 import com.melopair.app.settings.MeloPairSettings
 import com.melopair.app.settings.SettingsRepository
 import com.melopair.app.settings.SleepTimerOption
+import com.melopair.app.taste.DatabaseTasteStore
+import com.melopair.app.taste.TakeoutTasteSource
+import com.melopair.app.taste.TasteImportRequest
+import com.melopair.app.taste.TasteImportRunner
+import com.melopair.app.taste.TasteImportStatus
+import com.melopair.app.taste.TasteProfileStore
+import com.melopair.app.taste.TasteSourceId
 import com.melopair.app.sync.CloudSyncRepository
 import com.melopair.app.sync.SyncStatus
 import com.melopair.app.auth.AuthState
@@ -1287,6 +1295,266 @@ class MeloPairViewModel(application: Application) : AndroidViewModel(application
 
     fun sendRoomChat(text: String) {
         MeloPairPlaybackService.instance?.roomSyncManager?.sendChatMessage(text)
+    }
+
+    // =========================================================================
+    // BRING YOUR TASTE
+    // =========================================================================
+
+    val tasteImportState = MutableStateFlow(TasteImportUiState())
+
+    private val spotifyAuth by lazy {
+        com.melopair.app.taste.SpotifyAuth(context, com.melopair.app.BuildConfig.SPOTIFY_CLIENT_ID)
+    }
+
+    // Opt-in YouTube Music connection (device-only cookies, behind a build flag).
+    val isInnerTubeLoginVisible = MutableStateFlow(false)
+    val isInnerTubeConnected = MutableStateFlow(false)
+    private val innerTubeCookieStore by lazy {
+        com.melopair.app.taste.InnerTubeCookieStore(context)
+    }
+
+    fun innerTubeAction() {
+        if (innerTubeCookieStore.hasSession()) {
+            runTasteImport(
+                source = com.melopair.app.taste.InnerTubeTasteSource(
+                    sessionProvider = { innerTubeCookieStore.session() }
+                ),
+                request = TasteImportRequest(TasteSourceId.YTM_INNERTUBE)
+            )
+        } else {
+            isInnerTubeLoginVisible.value = true
+        }
+    }
+
+    fun completeInnerTubeLogin(cookieHeader: String, visitorData: String) {
+        isInnerTubeLoginVisible.value = false
+        if (!innerTubeCookieStore.save(cookieHeader, visitorData)) {
+            tasteImportState.update { it.copy(error = "YouTube Music sign-in was incomplete.") }
+            return
+        }
+        isInnerTubeConnected.value = true
+        innerTubeAction()
+    }
+
+    fun dismissInnerTubeLogin() {
+        isInnerTubeLoginVisible.value = false
+    }
+
+    fun disconnectInnerTube() {
+        innerTubeCookieStore.clear()
+        isInnerTubeConnected.value = false
+    }
+
+    /** Opens the Spotify consent page in the browser (PKCE, no client secret). */
+    fun connectSpotify() {
+        val url = spotifyAuth.prepareAuthorization() ?: return
+        val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(intent) }
+    }
+
+    /** Called from the melopair://spotify-callback redirect. */
+    fun completeSpotifyConnect(callbackUri: String) {
+        viewModelScope.launch {
+            tasteImportState.update {
+                it.copy(isSheetVisible = true, statusText = "Connecting Spotify…", error = null)
+            }
+            if (!spotifyAuth.completeAuthorization(callbackUri)) {
+                tasteImportState.update {
+                    it.copy(isImporting = false, error = "Spotify connection failed or was cancelled.")
+                }
+                return@launch
+            }
+            runTasteImport(
+                source = com.melopair.app.taste.SpotifyTasteSource(
+                    accessTokenProvider = { spotifyAuth.accessToken() }
+                ),
+                request = TasteImportRequest(TasteSourceId.SPOTIFY)
+            )
+        }
+    }
+
+    fun showTasteImport() {
+        isInnerTubeConnected.value = innerTubeCookieStore.hasSession()
+        tasteImportState.update { it.copy(isSheetVisible = true) }
+        refreshTasteProfile()
+    }
+
+    fun dismissTasteImport() {
+        if (tasteImportState.value.isImporting) return
+        tasteImportState.update { it.copy(isSheetVisible = false) }
+    }
+
+    fun refreshTasteProfile() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val vector = runCatching {
+                val store = TasteProfileStore(DatabaseTasteStore(database))
+                store.load()
+                store.vector.value
+            }.getOrNull()
+            val review = runCatching { database.getTasteReviewItems() }.getOrDefault(emptyList())
+            withContext(Dispatchers.Main) {
+                tasteImportState.update {
+                    it.copy(
+                        hasProfile = vector != null,
+                        profileTracks = vector?.tracks?.size ?: 0,
+                        reviewItems = review
+                    )
+                }
+            }
+        }
+    }
+
+    fun acceptTasteMatch(matchId: String) {
+        decideTasteMatch(matchId, com.melopair.app.taste.TasteMatchStatus.AUTO)
+    }
+
+    fun rejectTasteMatch(matchId: String) {
+        decideTasteMatch(matchId, com.melopair.app.taste.TasteMatchStatus.REJECTED)
+    }
+
+    private fun decideTasteMatch(matchId: String, status: com.melopair.app.taste.TasteMatchStatus) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                database.updateTasteMatchStatus(matchId, status)
+                val vector = com.melopair.app.taste.TasteProfileBuilder.build(
+                    database.getAcceptedTasteSignals()
+                )
+                TasteProfileStore(DatabaseTasteStore(database)).save(vector)
+                MeloPairPlaybackService.instance?.tasteScoringEngine?.setTastePrior(vector)
+                val review = database.getTasteReviewItems()
+                withContext(Dispatchers.Main) {
+                    tasteImportState.update {
+                        it.copy(
+                            reviewItems = review,
+                            hasProfile = true,
+                            profileTracks = vector.tracks.size
+                        )
+                    }
+                    refreshHome()
+                }
+            }
+        }
+    }
+
+    fun importTakeout(uri: String) {
+        if (uri.isBlank()) return
+        runTasteImport(
+            source = TakeoutTasteSource(context),
+            request = TasteImportRequest(TasteSourceId.YTM_TAKEOUT, takeoutUri = uri)
+        )
+    }
+
+    fun importLastFm(username: String) {
+        if (username.isBlank()) return
+        runTasteImport(
+            source = com.melopair.app.taste.LastFmTasteSource(com.melopair.app.BuildConfig.LASTFM_API_KEY),
+            request = TasteImportRequest(TasteSourceId.LASTFM, username = username.trim())
+        )
+    }
+
+    private fun runTasteImport(
+        source: com.melopair.app.taste.TasteSource,
+        request: TasteImportRequest
+    ) {
+        if (tasteImportState.value.isImporting) return
+        viewModelScope.launch {
+            tasteImportState.update {
+                it.copy(
+                    isImporting = true,
+                    error = null,
+                    statusText = "Reading your music…",
+                    totalItems = 0,
+                    matchedItems = 0
+                )
+            }
+
+            val job = withContext(Dispatchers.Default) {
+                TasteImportRunner(
+                    store = DatabaseTasteStore(database),
+                    candidateProvider = { item ->
+                        val query = listOf(item.title, item.artist)
+                            .filter { it.isNotBlank() }
+                            .joinToString(" ")
+                        innerTube.searchMusic(query)
+                            .take(6)
+                            .map { found ->
+                                com.melopair.app.taste.MatchCandidate(
+                                    trackId = found.effectiveId,
+                                    title = found.title,
+                                    artist = found.artist,
+                                    durationMs = found.durationSec * 1000L
+                                )
+                            }
+                    }
+                ).import(source = source, request = request) { progress ->
+                    tasteImportState.update {
+                        it.copy(
+                            statusText = statusLabel(progress.job.status),
+                            totalItems = progress.job.totalItems,
+                            matchedItems = progress.job.matchedItems
+                        )
+                    }
+                }
+            }
+
+            val vector = runCatching {
+                val store = TasteProfileStore(DatabaseTasteStore(database))
+                store.load()
+                store.vector.value
+            }.getOrNull()
+            MeloPairPlaybackService.instance?.tasteScoringEngine?.setTastePrior(vector)
+            val review = withContext(Dispatchers.IO) {
+                runCatching { database.getTasteReviewItems() }.getOrDefault(emptyList())
+            }
+
+            tasteImportState.update {
+                it.copy(
+                    isImporting = false,
+                    hasProfile = vector != null,
+                    profileTracks = vector?.tracks?.size ?: 0,
+                    reviewItems = review,
+                    statusText = if (job.status == TasteImportStatus.DONE) "Feed ready" else it.statusText,
+                    error = if (job.status == TasteImportStatus.FAILED) {
+                        job.errorMessage ?: "Import failed"
+                    } else {
+                        null
+                    }
+                )
+            }
+            if (job.status == TasteImportStatus.DONE) refreshHome()
+        }
+    }
+
+    fun deleteImportedTaste() {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                TasteProfileStore(DatabaseTasteStore(database)).clear()
+            }
+            MeloPairPlaybackService.instance?.tasteScoringEngine?.setTastePrior(null)
+            withContext(Dispatchers.Main) {
+                tasteImportState.update {
+                    it.copy(
+                        hasProfile = false,
+                        profileTracks = 0,
+                        totalItems = 0,
+                        matchedItems = 0,
+                        statusText = "",
+                        error = null
+                    )
+                }
+            }
+        }
+    }
+
+    private fun statusLabel(status: TasteImportStatus): String = when (status) {
+        TasteImportStatus.QUEUED -> "Queued…"
+        TasteImportStatus.FETCHING -> "Reading your music…"
+        TasteImportStatus.MATCHING -> "Matching songs…"
+        TasteImportStatus.PROFILE -> "Building your taste profile…"
+        TasteImportStatus.DONE -> "Done"
+        TasteImportStatus.FAILED -> "Import failed"
     }
 
     fun calibrateSpeakerOffset() {

@@ -61,6 +61,8 @@ import com.melopair.app.sensors.PaceLockManager
 import com.melopair.app.settings.SettingsRepository
 import com.melopair.app.cache.MeloPairAudioCache
 import com.melopair.app.cache.RecentPlayHistoryStore
+import com.melopair.app.taste.DatabaseTasteStore
+import com.melopair.app.taste.TasteProfileStore
 import com.melopair.app.innertube.InnerTubeAudioPlugin
 import com.melopair.app.innertube.RelatedGraphRadioFetcher
 import com.melopair.app.innertube.VisitorSessionManager
@@ -360,6 +362,15 @@ class MeloPairPlaybackService : MediaSessionService() {
         setupRoomSync()
         setupHaptics()
         observeSoloSettings()
+
+        // Bring Your Taste: seed the recommender with the imported profile, if any.
+        scope.launch(Dispatchers.IO) {
+            runCatching {
+                val profileStore = TasteProfileStore(DatabaseTasteStore(database))
+                profileStore.load()
+                tasteScoringEngine.setTastePrior(profileStore.vector.value)
+            }.onFailure { Log.w(TAG, "Taste profile load failed: ${it.message}") }
+        }
 
         // Sync persisted Boom 3D settings into StateFlow
         val fx = audioEngine.studioFxManager

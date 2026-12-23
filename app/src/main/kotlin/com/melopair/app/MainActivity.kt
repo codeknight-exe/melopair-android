@@ -96,10 +96,12 @@ import com.melopair.app.service.MeloPairPlaybackService
 import com.melopair.app.ui.MeloPairViewModel
 import com.melopair.app.ui.components.Boom3dAudioSheet
 import com.melopair.app.ui.components.GlobalAlbumBackdrop
+import com.melopair.app.ui.components.InnerTubeLoginSheet
 import com.melopair.app.ui.components.LiquidGlassSurface
 import com.melopair.app.ui.components.LocalBackdropGraphicsLayer
 import com.melopair.app.ui.components.MiniPlayer
 import com.melopair.app.ui.components.NowPlayingSheet
+import com.melopair.app.ui.components.TasteImportSheet
 import com.melopair.app.ui.screens.HomeScreen
 import com.melopair.app.ui.screens.LibraryScreen
 import com.melopair.app.ui.screens.RoomsScreen
@@ -151,7 +153,7 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
 
-        handleRoomDeepLink(intent)
+        if (!handleSpotifyCallback(intent)) handleRoomDeepLink(intent)
         handleUpdateNotificationIntent(intent)
 
         setContent {
@@ -178,10 +180,23 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Returns true when the intent was the Spotify OAuth redirect. */
+    private fun handleSpotifyCallback(intent: Intent?): Boolean {
+        val uri = intent?.data ?: return false
+        if (!uri.scheme.equals("melopair", ignoreCase = true) ||
+            !uri.host.equals("spotify-callback", ignoreCase = true)
+        ) {
+            return false
+        }
+        viewModel.completeSpotifyConnect(uri.toString())
+        return true
+    }
+
     private fun handleRoomDeepLink(intent: Intent?) {
         val uri = intent?.data ?: return
         val raw = uri.toString()
-        val isMeloPairScheme = uri.scheme.equals("melopair", ignoreCase = true)
+        val isMeloPairScheme = uri.scheme.equals("melopair", ignoreCase = true) &&
+            uri.host.equals("room", ignoreCase = true)
         val isCloudJoinUrl = uri.scheme.equals("https", ignoreCase = true) &&
             (uri.host.equals("melopair-cloudflare.melopair.workers.dev", ignoreCase = true) ||
                 uri.host.equals("melopair-rooms.pages.dev", ignoreCase = true)) &&
@@ -226,7 +241,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handleRoomDeepLink(intent)
+        if (!handleSpotifyCallback(intent)) handleRoomDeepLink(intent)
         handleUpdateNotificationIntent(intent)
     }
 
@@ -790,6 +805,36 @@ fun MainContent(viewModel: MeloPairViewModel) {
             com.melopair.app.ui.screens.SettingsScreen(
                 viewModel = viewModel,
                 onClose = { viewModel.isSettingsSheetVisible.value = false }
+            )
+        }
+
+        // Bring Your Taste import sheet
+        val tasteState by viewModel.tasteImportState.collectAsState()
+        val innerTubeConnected by viewModel.isInnerTubeConnected.collectAsState()
+        val showInnerTubeLogin by viewModel.isInnerTubeLoginVisible.collectAsState()
+        if (tasteState.isSheetVisible) {
+            TasteImportSheet(
+                state = tasteState,
+                lastFmAvailable = BuildConfig.LASTFM_API_KEY.isNotBlank(),
+                onDismiss = { viewModel.dismissTasteImport() },
+                onPickTakeout = { viewModel.importTakeout(it) },
+                onImportLastFm = { viewModel.importLastFm(it) },
+                spotifyAvailable = BuildConfig.SPOTIFY_CLIENT_ID.isNotBlank(),
+                onConnectSpotify = { viewModel.connectSpotify() },
+                innerTubeEnabled = BuildConfig.ENABLE_INNERTUBE_IMPORT,
+                innerTubeConnected = innerTubeConnected,
+                onInnerTubeAction = { viewModel.innerTubeAction() },
+                onDisconnectInnerTube = { viewModel.disconnectInnerTube() },
+                onAcceptMatch = { viewModel.acceptTasteMatch(it) },
+                onRejectMatch = { viewModel.rejectTasteMatch(it) },
+                onDelete = { viewModel.deleteImportedTaste() }
+            )
+        }
+
+        if (showInnerTubeLogin) {
+            InnerTubeLoginSheet(
+                onDismiss = { viewModel.dismissInnerTubeLogin() },
+                onConnected = { cookie, visitor -> viewModel.completeInnerTubeLogin(cookie, visitor) }
             )
         }
 
