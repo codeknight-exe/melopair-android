@@ -23,6 +23,10 @@ class PcmCaptureProcessor : BaseAudioProcessor() {
     @Volatile
     var captureEnabled: Boolean = false
 
+    /** Optional second-output mirror (speaker + earpiece); written on the audio thread. */
+    @Volatile
+    var mirrorBuffer: DualOutputBuffer? = null
+
     private var scratch = FloatArray(0)
 
     override fun onConfigure(inputAudioFormat: AudioFormat): AudioFormat {
@@ -60,7 +64,10 @@ class PcmCaptureProcessor : BaseAudioProcessor() {
             scratch[index++] = right / 32768f
         }
         output.flip()
-        if (index > 0) ringBuffer.write(scratch, 0, index)
+        if (index > 0) {
+            ringBuffer.write(scratch, 0, index)
+            mirrorBuffer?.write(scratch, index)
+        }
     }
 
     override fun onFlush() {

@@ -306,6 +306,13 @@ fun SettingsScreen(
                         Text("Test vibration", color = cyan, fontSize = 12.sp)
                     }
                     SettingsToggleRow(
+                        title = "Dual output (speaker + earpiece)",
+                        subtitle = "Experimental - mirrors audio to the earpiece",
+                        checked = settings.dualOutputEnabled,
+                        accent = cyan,
+                        onCheckedChange = { viewModel.settingsRepository.updateDualOutput(it) }
+                    )
+                    SettingsToggleRow(
                         title = "Pace-Lock Running Mode",
                         subtitle = "Match playback speed to your running cadence with pitch lock",
                         checked = settings.paceLockEnabled,

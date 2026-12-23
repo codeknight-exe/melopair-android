@@ -93,6 +93,8 @@ data class MeloPairSettings(
     val paceLockEnabled: Boolean = false,
     /** 0 = off, 100 = maximum. */
     val hapticsStrength: Int = 0,
+    /** Experimental: mirror playback to the earpiece while the speaker plays. */
+    val dualOutputEnabled: Boolean = false,
     val energyArcMode: String = "WARM_UP_PEAK_COOL_DOWN",
 
     // 8. Search History
@@ -131,6 +133,7 @@ class SettingsRepository(
         val PACE_LOCK = booleanPreferencesKey("pace_lock_enabled")
         val HAPTICS_INTENSITY = stringPreferencesKey("haptics_intensity") // legacy preset, migrated below
         val HAPTICS_STRENGTH = intPreferencesKey("haptics_strength")
+        val DUAL_OUTPUT = booleanPreferencesKey("dual_output_enabled")
         val ENERGY_ARC_MODE = stringPreferencesKey("energy_arc_mode")
         val RECENT_SEARCHES = stringPreferencesKey("recent_searches")
     }
@@ -174,6 +177,7 @@ class SettingsRepository(
                     "CLUB" -> 100
                     else -> 0
                 },
+                dualOutputEnabled = prefs[Keys.DUAL_OUTPUT] ?: false,
                 energyArcMode = prefs[Keys.ENERGY_ARC_MODE] ?: "WARM_UP_PEAK_COOL_DOWN",
                 recentSearches = prefs[Keys.RECENT_SEARCHES]
                     ?.split("\n")
@@ -225,6 +229,8 @@ class SettingsRepository(
     fun updatePaceLock(enabled: Boolean) = update { it[Keys.PACE_LOCK] = enabled }
     fun updateHapticsStrength(value: Int) =
         update { it[Keys.HAPTICS_STRENGTH] = value.coerceIn(0, 100) }
+
+    fun updateDualOutput(enabled: Boolean) = update { it[Keys.DUAL_OUTPUT] = enabled }
     fun updateEnergyArcMode(value: String) = update { it[Keys.ENERGY_ARC_MODE] = value }
 
     fun addRecentSearch(query: String) {
