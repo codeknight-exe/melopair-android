@@ -44,6 +44,10 @@ class SubBassHapticsProcessor : BaseAudioProcessor() {
     @Volatile
     var sensitivity: Float = 1f
 
+    /** Injectable for tests: real playback is real-time, a unit test is not. */
+    @Volatile
+    var clockMs: () -> Long = { System.currentTimeMillis() }
+
     private var sampleRate: Int = 44100
 
     // 2nd-order low-pass @ 88 Hz
@@ -79,7 +83,9 @@ class SubBassHapticsProcessor : BaseAudioProcessor() {
 
     private fun configureLowPass(rate: Int) {
         val sr = rate.coerceAtLeast(8000).toDouble()
-        val f0 = 88.0.coerceIn(20.0, sr * 0.45)
+        // 150 Hz: phone speakers barely reproduce the 60 Hz fundamental, but their
+        // harmonics live above it - a narrower filter detected almost nothing on-device.
+        val f0 = 150.0.coerceIn(20.0, sr * 0.45)
         val w0 = 2.0 * PI * f0 / sr
         val cosW0 = cos(w0)
         val alpha = sin(w0) / (2.0 * 0.7071)
@@ -102,7 +108,7 @@ class SubBassHapticsProcessor : BaseAudioProcessor() {
             return
         }
 
-        val now = System.currentTimeMillis()
+        val now = clockMs()
         var peakStrength = 0f
         var fired = false
 
@@ -125,9 +131,12 @@ class SubBassHapticsProcessor : BaseAudioProcessor() {
                 previousEnvelope = envelope
                 envelope += coeff * (rectified - envelope)
 
-                // Rising transient: envelope is climbing fast and is loud enough.
-                val isTransient = envelope > threshold * sensitivity &&
-                    envelope > previousEnvelope + 0.0005f
+                // Transient: either the envelope crosses the threshold (works at any
+                // amplitude) or it is already loud and still rising fast (re-triggers
+                // back-to-back kicks while the envelope has not decayed yet).
+                val level = threshold * sensitivity
+                val isTransient = envelope > level &&
+                    (previousEnvelope <= level || envelope > previousEnvelope + 0.0005f)
                 if (isTransient && !fired && now - lastPeakAtMs >= MIN_PEAK_INTERVAL_MS) {
                     fired = true
                     lastPeakAtMs = now

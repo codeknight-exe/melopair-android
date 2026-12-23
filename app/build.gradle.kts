@@ -15,8 +15,8 @@ android {
     applicationId = "com.melopair.app"
     minSdk = 24
     targetSdk = 36
-    versionCode = 25
-    versionName = "4.3.13"
+    versionCode = 26
+    versionName = "4.3.14"
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
     // Optional keys come from the untracked local.properties, never from source.
@@ -87,6 +87,11 @@ android {
     resources {
       excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
+  }
+
+  testOptions {
+    // Audio processors log via android.util.Log; JVM tests only need it to be a no-op.
+    unitTests.isReturnDefaultValues = true
   }
 }
 

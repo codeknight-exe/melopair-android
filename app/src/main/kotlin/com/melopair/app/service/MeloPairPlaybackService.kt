@@ -1805,7 +1805,7 @@ class MeloPairPlaybackService : MediaSessionService() {
 
     fun setHapticsIntensity(mode: HapticsIntensity) {
         haptics.setIntensity(mode)
-        audioEngine.setHapticsEnabled(mode != HapticsIntensity.OFF)
+        audioEngine.setHapticsEnabled(mode != HapticsIntensity.OFF, threshold = mode.threshold)
         audioEngine.setHapticsKickListener(
             if (mode == HapticsIntensity.OFF) null else { strength -> haptics.onKickDetected(strength) }
         )

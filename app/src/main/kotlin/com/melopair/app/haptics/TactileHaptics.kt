@@ -11,8 +11,8 @@ import android.util.Log
 
 enum class HapticsIntensity(val label: String, val scale: Float, val threshold: Float) {
     OFF("Off", 0f, 1f),
-    SUBTLE("Subtle", 0.45f, 0.28f),
-    CLUB("Club", 1f, 0.16f);
+    SUBTLE("Subtle", 0.45f, 0.10f),
+    CLUB("Club", 1f, 0.04f);
 
     companion object {
         fun fromName(name: String?): HapticsIntensity =
