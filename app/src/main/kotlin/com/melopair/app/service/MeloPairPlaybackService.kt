@@ -593,6 +593,7 @@ class MeloPairPlaybackService : MediaSessionService() {
                         lastPlaybackError = null
                     )
                 }
+                pruneQueueWindow()
                 if (!isApplyingRemoteState && roomSyncManager.isHost) {
                     lastRoomNotifiedPlaying = false
                     lastRoomNotifiedTrackId = track?.effectiveId
@@ -930,6 +931,32 @@ class MeloPairPlaybackService : MediaSessionService() {
         }
         currentIndex = newCurrent
         _uiState.update { it.copy(queue = ArrayList(nativeQueue), currentIndex = currentIndex) }
+    }
+
+    /**
+     * Keeps the queue bounded around the playhead. Auto-radio appends tracks forever,
+     * so without this a long session grows the queue and Up Next without limit.
+     */
+    private fun pruneQueueWindow(maxBehind: Int = 40, maxAhead: Int = 160) {
+        synchronized(nativeQueue) {
+            if (currentIndex < 0 || nativeQueue.size <= maxBehind + maxAhead) return
+            val start = (currentIndex - maxBehind).coerceAtLeast(0)
+            val end = (currentIndex + maxAhead).coerceAtMost(nativeQueue.size)
+            if (start == 0 && end == nativeQueue.size) return
+
+            val kept = ArrayList(nativeQueue.subList(start, end))
+            nativeQueue.clear()
+            nativeQueue.addAll(kept)
+            currentIndex -= start
+            val remapped = playedShuffleIndices
+                .map { it - start }
+                .filter { it in nativeQueue.indices }
+                .toHashSet()
+            playedShuffleIndices.clear()
+            playedShuffleIndices.addAll(remapped)
+        }
+        _uiState.update { it.copy(queue = ArrayList(nativeQueue), currentIndex = currentIndex) }
+        Log.i(TAG, "Pruned queue to a window of ${nativeQueue.size} around index $currentIndex")
     }
 
     fun playTrackAtIndex(index: Int) {

@@ -16,7 +16,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.random.Random
 
 /**
  * Spotify-Style Local Behavioral Scoring Engine.
@@ -34,21 +33,21 @@ class TasteScoringEngine(context: Context) {
         private const val MAX_TRACKS = 500
         private const val MAX_ARTISTS = 200
         private const val WRITE_DEBOUNCE_MS = 1500L
-        private const val HOURS_48_MS = 48L * 60 * 60 * 1000
-        private const val DAYS_7_MS = 7L * 24 * 60 * 60 * 1000
     }
 
     private data class TrackSignal(
         @Volatile var lastPlayedAtMs: Long = 0L,
         @Volatile var playCount: Int = 0,
         @Volatile var completedCount: Int = 0,
-        @Volatile var earlySkipCount: Int = 0
+        @Volatile var earlySkipCount: Int = 0,
+        @Volatile var lastSkipAtMs: Long = 0L
     )
 
     private data class ArtistSignal(
         @Volatile var completedCount: Int = 0,
         @Volatile var earlySkipCount: Int = 0,
-        @Volatile var likedCount: Int = 0
+        @Volatile var likedCount: Int = 0,
+        @Volatile var lastTouchedAtMs: Long = 0L
     )
 
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -96,7 +95,8 @@ class TasteScoringEngine(context: Context) {
                     lastPlayedAtMs = o.optLong("lastPlayedAtMs", 0L),
                     playCount = o.optInt("playCount", 0),
                     completedCount = o.optInt("completedCount", 0),
-                    earlySkipCount = o.optInt("earlySkipCount", 0)
+                    earlySkipCount = o.optInt("earlySkipCount", 0),
+                    lastSkipAtMs = o.optLong("lastSkipAtMs", 0L)
                 )
             }
         }
@@ -107,7 +107,8 @@ class TasteScoringEngine(context: Context) {
                 artistSignals[artist] = ArtistSignal(
                     completedCount = o.optInt("completedCount", 0),
                     earlySkipCount = o.optInt("earlySkipCount", 0),
-                    likedCount = o.optInt("likedCount", 0)
+                    likedCount = o.optInt("likedCount", 0),
+                    lastTouchedAtMs = o.optLong("lastTouchedAtMs", 0L)
                 )
             }
         }
@@ -126,6 +127,7 @@ class TasteScoringEngine(context: Context) {
         if (artistKey.isNotBlank()) {
             val aSig = artistSignals.getOrPut(artistKey) { ArtistSignal() }
             aSig.completedCount += 1
+            aSig.lastTouchedAtMs = System.currentTimeMillis()
             enforceArtistCap()
         }
         scheduleWrite()
@@ -135,16 +137,19 @@ class TasteScoringEngine(context: Context) {
     fun recordEarlySkip(track: Track) {
         val id = track.effectiveId
         if (id.isBlank()) return
+        val now = System.currentTimeMillis()
         val tSig = trackSignals.getOrPut(id) { TrackSignal() }
-        tSig.lastPlayedAtMs = System.currentTimeMillis()
+        tSig.lastPlayedAtMs = now
         tSig.playCount += 1
         tSig.earlySkipCount += 1
+        tSig.lastSkipAtMs = now
         enforceTrackCap()
 
         val artistKey = track.artist.trim().lowercase()
         if (artistKey.isNotBlank()) {
             val aSig = artistSignals.getOrPut(artistKey) { ArtistSignal() }
             aSig.earlySkipCount += 1
+            aSig.lastTouchedAtMs = now
             enforceArtistCap()
         }
         scheduleWrite()
@@ -169,32 +174,22 @@ class TasteScoringEngine(context: Context) {
         val scored = deduped.map { track ->
             val tSig = trackSignals[track.effectiveId]
             val aSig = artistSignals[track.artist.trim().lowercase()]
-            var score = Random.nextFloat() * 12f
-
-            if (tSig != null) {
-                val lastPlayed = tSig.lastPlayedAtMs
-                val age = now - lastPlayed
-                if (lastPlayed > 0L && age < HOURS_48_MS) score -= 100f
-                else if (lastPlayed > 0L && age < DAYS_7_MS) score -= 35f
-
-                val skips = tSig.earlySkipCount
-                if (skips > 0) score -= 50f * skips
-                if (tSig.playCount == 0) score += 25f
-            } else {
-                score += 25f // Novelty boost
-            }
-
-            if (aSig != null) {
-                if (aSig.earlySkipCount >= 2) score -= 25f
-                if (aSig.completedCount > 0 || aSig.likedCount > 0) score += 15f
-            }
-            if (track.artist.equals(seedArtist, ignoreCase = true)) {
-                score -= 5f // Encourage variety beyond seed artist
-            }
-            // Imported taste acts as a prior on top of real behavior.
-            score += TastePrior.boost(tastePrior, track.effectiveId, track.artist)
-
-            track to score
+            track to TasteRanker.score(
+                signals = TasteRanker.Signals(
+                    lastPlayedAtMs = tSig?.lastPlayedAtMs ?: 0L,
+                    playCount = tSig?.playCount ?: 0,
+                    earlySkipCount = tSig?.earlySkipCount ?: 0,
+                    lastSkipAtMs = tSig?.lastSkipAtMs ?: 0L,
+                    artistSkipCount = aSig?.earlySkipCount ?: 0,
+                    artistCompletedCount = aSig?.completedCount ?: 0,
+                    artistLikedCount = aSig?.likedCount ?: 0
+                ),
+                seedArtist = seedArtist,
+                artist = track.artist,
+                trackId = track.effectiveId,
+                prior = tastePrior,
+                nowMs = now
+            )
         }.sortedByDescending { it.second }.map { it.first }
 
         // Enforce Artist Spacing: no two tracks by same primary artist within 3 slots
@@ -243,6 +238,7 @@ class TasteScoringEngine(context: Context) {
                 put("playCount", sig.playCount)
                 put("completedCount", sig.completedCount)
                 put("earlySkipCount", sig.earlySkipCount)
+                put("lastSkipAtMs", sig.lastSkipAtMs)
             })
         }
 
@@ -252,6 +248,7 @@ class TasteScoringEngine(context: Context) {
                 put("completedCount", sig.completedCount)
                 put("earlySkipCount", sig.earlySkipCount)
                 put("likedCount", sig.likedCount)
+                put("lastTouchedAtMs", sig.lastTouchedAtMs)
             })
         }
 
@@ -278,7 +275,11 @@ class TasteScoringEngine(context: Context) {
     private fun enforceArtistCap() {
         if (artistSignals.size <= MAX_ARTISTS) return
         val excess = artistSignals.size - MAX_ARTISTS
-        artistSignals.keys.take(excess).forEach { artistSignals.remove(it) }
+        // Evict the least recently touched artist, not an arbitrary one.
+        artistSignals.entries
+            .sortedBy { it.value.lastTouchedAtMs }
+            .take(excess)
+            .forEach { artistSignals.remove(it.key) }
     }
 
     fun getPlayedTrackIds(): Set<String> =
