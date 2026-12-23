@@ -1948,9 +1948,6 @@ class MeloPairPlaybackService : MediaSessionService() {
         scope.launch {
             settingsRepository.settings.collect { settings ->
                 setHapticsStrength(settings.hapticsStrength)
-                if (audioEngine.earpieceMirrorEnabled != settings.dualOutputEnabled) {
-                    audioEngine.earpieceMirrorEnabled = settings.dualOutputEnabled
-                }
                 if (settings.paceLockEnabled != paceLock.isRunning()) {
                     setPaceLockEnabled(settings.paceLockEnabled)
                 }

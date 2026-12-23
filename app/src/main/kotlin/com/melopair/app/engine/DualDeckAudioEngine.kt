@@ -195,31 +195,6 @@ class DualDeckAudioEngine(
             Log.d(TAG, "Silence trimming updated: $value")
         }
 
-    // Experimental speaker + earpiece mirror. Both decks feed one buffer.
-    val mirrorBuffer = DualOutputBuffer()
-    private val earpieceMirror by lazy { EarpieceMirror(context) }
-
-    @Volatile
-    var earpieceMirrorEnabled: Boolean = false
-        set(value) {
-            field = value
-            applyEarpieceMirror()
-        }
-
-    private fun applyEarpieceMirror() {
-        if (earpieceMirrorEnabled) {
-            captureProcessorA.mirrorBuffer = mirrorBuffer
-            captureProcessorB.mirrorBuffer = mirrorBuffer
-            setAnalysisCaptureEnabled(true)
-            mirrorBuffer.reset()
-            earpieceMirror.start(mirrorBuffer)
-        } else {
-            earpieceMirror.stop()
-            captureProcessorA.mirrorBuffer = null
-            captureProcessorB.mirrorBuffer = null
-        }
-    }
-
     init {
         setupPlayerListeners(deckA, "deckA")
         setupPlayerListeners(deckB, "deckB")
@@ -1826,7 +1801,6 @@ class DualDeckAudioEngine(
     }
 
     fun release() {
-        earpieceMirror.stop()
         bpmJobA?.cancel()
         bpmJobB?.cancel()
         progressJob?.cancel()
