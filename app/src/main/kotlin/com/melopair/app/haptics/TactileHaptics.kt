@@ -24,9 +24,9 @@ enum class HapticsIntensity(val label: String, val scale: Float, val threshold: 
  * Tactile Sub-Bass Haptics.
  *
  * The audio thread only reports a kick transient; this class turns it into a short
- * `VibrationEffect.Composition` burst on the main thread. Everything is guarded so
- * pre-API-30 devices (or phones without an amplitude-controlled vibrator) degrade to
- * nothing instead of crashing.
+ * vibration on the main thread. It adapts to the device: primitive compositions where
+ * the vibrator supports them, plain one-shot effects everywhere else, and nothing at
+ * all on devices without a vibrator.
  */
 class TactileHaptics(context: Context) {
 
@@ -58,6 +58,14 @@ class TactileHaptics(context: Context) {
     private val supportsAmplitude: Boolean =
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && vibrator?.hasAmplitudeControl() == true
 
+    // Many phones (e.g. Redmi) report an empty primitive list, so a composition that
+    // "succeeds" produces no motion at all. Only use primitives when truly supported.
+    private val supportsThud: Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            runCatching {
+                vibrator?.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_THUD) == true
+            }.getOrDefault(false)
+
     fun setIntensity(value: HapticsIntensity) {
         intensity = value
     }
@@ -71,8 +79,6 @@ class TactileHaptics(context: Context) {
     private fun fire(strength: Float) {
         val mode = intensity
         if (mode == HapticsIntensity.OFF) return
-        val device = vibrator ?: return
-        if (!device.hasVibrator()) return
         if (strength < mode.threshold) return
 
         val now = System.currentTimeMillis()
@@ -80,61 +86,60 @@ class TactileHaptics(context: Context) {
         lastPulseAtMs = now
 
         val scale = (strength * mode.scale).coerceIn(0.12f, 1f)
-        runCatching {
-            when {
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> {
-                    val effect = VibrationEffect.startComposition()
-                        .addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, scale, 0)
-                        .addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, scale * 0.55f, 8)
-                        .compose()
-                    device.vibrate(effect)
-                }
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && supportsAmplitude -> {
-                    val amplitude = (scale * 255f).toInt().coerceIn(1, 255)
-                    device.vibrate(VibrationEffect.createOneShot(18L, amplitude))
-                }
-                else -> {
-                    @Suppress("DEPRECATION")
-                    device.vibrate(18L)
-                }
+        vibrate(durationMs = (18L + (30L * scale)).toLong(), scale = scale)
+    }
+
+    private fun buildEffect(durationMs: Long, scale: Float): VibrationEffect? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return null
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && supportsThud) {
+            VibrationEffect.startComposition()
+                .addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, scale, 0)
+                .compose()
+        } else {
+            val amplitude = if (supportsAmplitude) {
+                (scale * 255f).toInt().coerceIn(1, 255)
+            } else {
+                VibrationEffect.DEFAULT_AMPLITUDE
             }
-        }.onFailure { Log.w(TAG, "vibration rejected: ${it.message}") }
+            VibrationEffect.createOneShot(durationMs, amplitude)
+        }
+    }
+
+    private fun vibrate(durationMs: Long, scale: Float): Boolean {
+        val device = vibrator ?: return false
+        if (!device.hasVibrator()) return false
+        val effect = buildEffect(durationMs, scale)
+        val result = runCatching {
+            when {
+                effect == null -> {
+                    @Suppress("DEPRECATION")
+                    device.vibrate(durationMs)
+                }
+                // Music haptics are media feedback, not keyboard-style touch feedback:
+                // tagging them TOUCH silently disabled them when touch vibration was off.
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ->
+                    device.vibrate(
+                        effect,
+                        android.os.VibrationAttributes.createForUsage(
+                            android.os.VibrationAttributes.USAGE_MEDIA
+                        )
+                    )
+                else -> device.vibrate(effect)
+            }
+        }
+        if (result.isFailure) {
+            Log.w(TAG, "vibration rejected: ${result.exceptionOrNull()?.message}")
+        } else {
+            Log.d(TAG, "vibration dispatched: duration=$durationMs scale=$scale primitives=$supportsThud")
+        }
+        return result.isSuccess
     }
 
     /**
      * Fires one strong pattern regardless of the music detector, so the Settings
      * test button can tell "motor/system is off" apart from "no bass detected".
      */
-    fun testVibrate(): Boolean {
-        val device = vibrator ?: return false
-        if (!device.hasVibrator()) return false
-
-        // Try the fancy composition first, then fall back to a plain buzz: some
-        // devices expose a vibrator but reject specific primitives.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val composed = runCatching {
-                device.vibrate(
-                    VibrationEffect.startComposition()
-                        .addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, 1f, 0)
-                        .addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.8f, 60)
-                        .compose()
-                )
-            }
-            if (composed.isSuccess) return true
-            Log.w(TAG, "composition rejected: ${composed.exceptionOrNull()?.message}")
-        }
-
-        val plain = runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                device.vibrate(VibrationEffect.createOneShot(300L, VibrationEffect.DEFAULT_AMPLITUDE))
-            } else {
-                @Suppress("DEPRECATION")
-                device.vibrate(300L)
-            }
-        }
-        if (plain.isFailure) Log.w(TAG, "one-shot rejected: ${plain.exceptionOrNull()?.message}")
-        return plain.isSuccess
-    }
+    fun testVibrate(): Boolean = vibrate(durationMs = 300L, scale = 1f)
 
     fun cancel() {
         runCatching { vibrator?.cancel() }
