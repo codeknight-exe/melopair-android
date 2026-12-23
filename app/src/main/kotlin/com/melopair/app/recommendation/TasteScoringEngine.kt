@@ -181,7 +181,9 @@ class TasteScoringEngine(context: Context) {
     fun rankAndDiversify(
         candidates: List<Track>,
         activeQueueIds: Set<String>,
-        seedArtist: String
+        seedArtist: String,
+        /** Changes the order between replays of the same seed; same rotation = same list. */
+        rotation: Int = 0
     ): List<Track> {
         val now = System.currentTimeMillis()
 
@@ -210,7 +212,8 @@ class TasteScoringEngine(context: Context) {
                 artist = track.artist,
                 trackId = track.effectiveId,
                 prior = tastePrior,
-                nowMs = now
+                nowMs = now,
+                salt = rotation
             )
         }.sortedByDescending { it.second }.map { it.first }
 

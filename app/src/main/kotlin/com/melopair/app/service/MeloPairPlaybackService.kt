@@ -159,6 +159,7 @@ class MeloPairPlaybackService : MediaSessionService() {
     private var recoveryJob: Job? = null
     private var radioRetryJob: Job? = null
     private var radioRetryAttempt: Int = 0
+    private var radioRotation: Int = 0
 
     // Feeds real play/skip outcomes back into the recommender.
     private var feedbackTrack: Track? = null
@@ -1417,7 +1418,9 @@ class MeloPairPlaybackService : MediaSessionService() {
                 val radioTracks = tasteScoringEngine.rankAndDiversify(
                     candidates = rawRadioTracks,
                     activeQueueIds = existingIds + seedTrack.effectiveId,
-                    seedArtist = seedTrack.artist
+                    seedArtist = seedTrack.artist,
+                    // Replaying the same seed rotates the order instead of repeating it.
+                    rotation = (seedCount - 1).coerceAtLeast(0)
                 )
                 Log.d("MeloPairRadio", "Final scored hybrid queue size=${radioTracks.size} for '${seedTrack.title}'")
                 if (radioTracks.isNotEmpty()) {
@@ -1472,7 +1475,8 @@ class MeloPairPlaybackService : MediaSessionService() {
                         radioTracks = tasteScoringEngine.rankAndDiversify(
                             candidates = hybridFallback,
                             activeQueueIds = existingIds + curTrack.effectiveId,
-                            seedArtist = curTrack.artist
+                            seedArtist = curTrack.artist,
+                            rotation = radioRotation++
                         )
                     }
                     if (radioTracks.isNotEmpty()) {

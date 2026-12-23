@@ -26,10 +26,14 @@ object TasteRanker {
     /**
      * Stable per-track jitter in [0, 1). Replaces `Random` so the same library always
      * ranks the same way - reproducible bugs, consistent feeds, still varied across tracks.
+     *
+     * [salt] makes the order change between replays of the same seed (the seed's play
+     * count) while staying deterministic for a given salt.
      */
-    fun jitter(trackId: String): Float {
+    fun jitter(trackId: String, salt: Int = 0): Float {
         var hash = -0x7ee3623b // 2166136261 (FNV-1a offset basis)
-        for (char in trackId) {
+        val key = if (salt == 0) trackId else "$trackId#$salt"
+        for (char in key) {
             hash = hash xor char.code
             hash *= 0x01000193
         }
@@ -51,9 +55,10 @@ object TasteRanker {
         artist: String,
         trackId: String,
         prior: TasteProfileVector?,
-        nowMs: Long
+        nowMs: Long,
+        salt: Int = 0
     ): Float {
-        var score = jitter(trackId) * RecommendationWeights.RANDOM_JITTER
+        var score = jitter(trackId, salt) * RecommendationWeights.RANDOM_JITTER
 
         if (signals.lastPlayedAtMs > 0L || signals.playCount > 0) {
             val age = nowMs - signals.lastPlayedAtMs

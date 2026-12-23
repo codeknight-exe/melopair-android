@@ -20,6 +20,19 @@ class TasteRankerTest {
     }
 
     @Test
+    fun `rotation salt varies the order deterministically`() {
+        val first = TasteRanker.jitter("track1", salt = 0)
+        val same = TasteRanker.jitter("track1", salt = 0)
+        val rotated = TasteRanker.jitter("track1", salt = 1)
+        assertEquals(first, same, 0f)
+        assertTrue("a replay must not repeat the exact order", first != rotated)
+
+        val score0 = TasteRanker.score(TasteRanker.Signals(), "seed", "Artist", "track1", null, now, salt = 0)
+        val score1 = TasteRanker.score(TasteRanker.Signals(), "seed", "Artist", "track1", null, now, salt = 1)
+        assertTrue(score0 != score1)
+    }
+
+    @Test
     fun `same input always ranks the same`() {
         val signals = TasteRanker.Signals(playCount = 3, lastPlayedAtMs = now - 10 * day)
         val first = TasteRanker.score(signals, "seed", "Artist", "track1", null, now)

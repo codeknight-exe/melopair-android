@@ -66,9 +66,17 @@ class RelatedGraphRadioFetcher(
         val blended = if (rotationIndex == 0) {
             (rdamvmTracks.take(9) + pools.similarSongs.take(10) + playlistTracks.take(7))
         } else {
-            (playlistTracks + pools.similarSongs + rdamvmTracks)
+            // Rotate the pool on every replay: RDAMVM returns the same graph every time,
+            // so without this the same seed always produced the same Up Next.
+            rotate(playlistTracks + pools.similarSongs + rdamvmTracks, rotationIndex * 5)
         }
-        blended
+        blended.distinctBy { it.effectiveId }
+    }
+
+    private fun <T> rotate(list: List<T>, amount: Int): List<T> {
+        if (list.isEmpty()) return list
+        val shift = ((amount % list.size) + list.size) % list.size
+        return list.drop(shift) + list.take(shift)
     }
 
     private suspend fun fetchRelatedBrowseId(videoId: String): String? = withContext(Dispatchers.IO) {
