@@ -78,23 +78,28 @@ class TactileHaptics(context: Context) {
         lastPulseAtMs = now
 
         val scale = (strength * (0.4f + 0.6f * intensity)).coerceIn(0.12f, 1f)
-        vibrate(durationMs = (18L + (30L * scale)).toLong(), scale = scale)
+        vibrate(durationMs = (25L + 45L * scale).toLong(), scale = scale)
     }
 
     private fun buildEffect(durationMs: Long, scale: Float): VibrationEffect? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return null
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && supportsThud) {
-            VibrationEffect.startComposition()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && supportsThud) {
+            return VibrationEffect.startComposition()
                 .addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, scale, 0)
+                .addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, scale * 0.8f, 45)
                 .compose()
-        } else {
-            val amplitude = if (supportsAmplitude) {
-                (scale * 255f).toInt().coerceIn(1, 255)
-            } else {
-                VibrationEffect.DEFAULT_AMPLITUDE
-            }
-            VibrationEffect.createOneShot(durationMs, amplitude)
         }
+        val amplitude = if (supportsAmplitude) {
+            (scale * 255f).toInt().coerceIn(1, 255)
+        } else {
+            VibrationEffect.DEFAULT_AMPLITUDE
+        }
+        // Two bursts read as a stronger thump than a single short pulse.
+        return VibrationEffect.createWaveform(
+            longArrayOf(0L, durationMs, 25L, durationMs),
+            intArrayOf(0, amplitude, 0, amplitude),
+            -1
+        )
     }
 
     private fun vibrate(durationMs: Long, scale: Float): Boolean {

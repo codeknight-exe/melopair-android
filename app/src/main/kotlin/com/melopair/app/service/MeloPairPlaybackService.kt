@@ -851,6 +851,10 @@ class MeloPairPlaybackService : MediaSessionService() {
     fun playTrack(track: Track, crossfadeSec: Float) = playTrack(track, PlayOrigin.DISCOVERY, crossfadeSec)
 
     fun playTrack(track: Track, origin: PlayOrigin = PlayOrigin.DISCOVERY, crossfadeSec: Float = audioEngine.crossfadeSeconds) {
+        // Optimistic UI: the tapped song appears immediately, before its stream resolves.
+        _uiState.update {
+            it.copy(currentTrack = track, isResolvingTrack = true, lastPlaybackError = null)
+        }
         when (origin) {
             PlayOrigin.DISCOVERY -> {
                 radioFetchJob?.cancel()
