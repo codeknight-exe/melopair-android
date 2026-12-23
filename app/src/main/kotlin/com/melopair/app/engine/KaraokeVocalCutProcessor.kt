@@ -59,10 +59,11 @@ class KaraokeVocalCutProcessor : BaseAudioProcessor() {
         return inputAudioFormat
     }
 
-    // Deliberate: the processor is active whenever it is enabled and configured, not
-    // only while a buffer is queued, so the base class implementation is not called.
+    // Deliberate: stays in the chain once configured so toggling karaoke takes effect
+    // immediately (the sink only re-evaluates processors on a flush). The disabled
+    // path is a bit-exact copy. The base class implementation is not called.
     @android.annotation.SuppressLint("MissingSuperCall")
-    override fun isActive(): Boolean = enabled && inputAudioFormat != AudioFormat.NOT_SET
+    override fun isActive(): Boolean = inputAudioFormat != AudioFormat.NOT_SET
 
     private fun configureBassPassThrough(rate: Int) {
         val sr = rate.coerceAtLeast(8000).toDouble()

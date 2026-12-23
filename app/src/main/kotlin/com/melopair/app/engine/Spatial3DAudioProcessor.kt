@@ -162,9 +162,11 @@ class Spatial3DAudioProcessor : BaseAudioProcessor() {
 
     @android.annotation.SuppressLint("MissingSuperCall")
     override fun isActive(): Boolean {
-        // When 3D & 8D are disabled, Media3 DefaultAudioSink completely bypasses this processor
-        // with zero-copy, bit-exact native output directly to hardware AudioTrack.
-        return (enabled || mode8DEnabled) && inputAudioFormat != AudioFormat.NOT_SET
+        // Stay in the chain once configured. DefaultAudioSink only re-evaluates which
+        // processors are active when it flushes (i.e. on a track change), so gating on
+        // `enabled` made bypass take effect only for the next song. The disabled path
+        // is a bit-exact copy, so keeping it active is cheap and makes toggles instant.
+        return inputAudioFormat != AudioFormat.NOT_SET
     }
 
     private fun initDsp(rate: Int) {
