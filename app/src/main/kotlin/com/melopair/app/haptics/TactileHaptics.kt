@@ -101,6 +101,32 @@ class TactileHaptics(context: Context) {
         }.onFailure { Log.w(TAG, "vibration rejected: ${it.message}") }
     }
 
+    /**
+     * Fires one strong pattern regardless of the music detector, so the Settings
+     * test button can tell "motor/system is off" apart from "no bass detected".
+     */
+    fun testVibrate() {
+        val device = vibrator ?: return
+        if (!device.hasVibrator()) return
+        runCatching {
+            when {
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> {
+                    val effect = VibrationEffect.startComposition()
+                        .addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, 1f, 0)
+                        .addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.8f, 60)
+                        .compose()
+                    device.vibrate(effect)
+                }
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ->
+                    device.vibrate(VibrationEffect.createOneShot(120L, VibrationEffect.DEFAULT_AMPLITUDE))
+                else -> {
+                    @Suppress("DEPRECATION")
+                    device.vibrate(120L)
+                }
+            }
+        }.onFailure { Log.w(TAG, "test vibration rejected: ${it.message}") }
+    }
+
     fun cancel() {
         runCatching { vibrator?.cancel() }
     }

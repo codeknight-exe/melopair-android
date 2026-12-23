@@ -145,9 +145,13 @@ class DualDeckAudioEngine(
 
     fun nextTransitionEpoch(): Long = transitionEpoch.incrementAndGet()
 
+    /**
+     * A standby deck that is READY for the exact track we are about to play is
+     * sufficient: the track id already guards against a stale preload, and requiring
+     * an epoch match made the engine fall back to a late, short crossfade.
+     */
     fun isStandbyReadyFor(trackId: String, epoch: Long): Boolean {
         return preloadedTrackId == trackId &&
-            preloadedEpoch.get() == epoch &&
             standbyDeck.playbackState == Player.STATE_READY
     }
 
@@ -463,12 +467,24 @@ class DualDeckAudioEngine(
             val usePreloadedStandby = preloadedTrackId == track.effectiveId &&
                 standbyDeck.playbackState == Player.STATE_READY
 
-            val effectiveCrossfadeSec = when {
-                crossfadeSec <= 0f || !wasPlaying -> 0f
+            val configuredCrossfadeSec = when {
+                crossfadeSec <= 0f || !wasPlaying || !gaplessEnabled -> 0f
                 isManual -> min(crossfadeSec, 4.0f) // Audible equal-power crossfade on manual skips
                 track.durationSec in 1..150 -> min(crossfadeSec, 4.0f)
                 else -> crossfadeSec
             }
+            // Never fade past the end of the outgoing song: a late start used to spend
+            // most of the fade on silence, which sounded like a ~3 s crossfade.
+            val remainingSec = run {
+                val duration = activeDeck.duration
+                val position = activeDeck.currentPosition
+                if (duration > 0L && duration != C.TIME_UNSET) {
+                    (duration - position).coerceAtLeast(0L) / 1000f
+                } else {
+                    configuredCrossfadeSec
+                }
+            }
+            val effectiveCrossfadeSec = min(configuredCrossfadeSec, remainingSec)
 
             // Instant switch (crossfade == 0 or player paused)
             if (effectiveCrossfadeSec <= 0f) {
@@ -746,12 +762,31 @@ class DualDeckAudioEngine(
      * Applies a playback rate to both decks with pitch locked at 1.0 (Media3 key lock),
      * used by Silent Disco drift nudges and Pace-Lock running mode.
      */
+    /** When false, speeding up also raises the pitch (tape-style) instead of key-locking. */
+    @Volatile
+    var pitchLockEnabled: Boolean = true
+
+    /** When false, track changes are hard cuts even if a crossfade is configured. */
+    @Volatile
+    var gaplessEnabled: Boolean = true
+
+    @Volatile
+    private var lastPlaybackSpeed: Float = 1f
+
+    fun updatePitchLock(enabled: Boolean) {
+        pitchLockEnabled = enabled
+        setPlaybackSpeed(lastPlaybackSpeed)
+    }
+
     fun setPlaybackSpeed(speed: Float) {
         val clamped = speed.coerceIn(0.5f, 2f)
+        lastPlaybackSpeed = clamped
         scope.launch(Dispatchers.Main) {
             runCatching {
-                deckA.setPlaybackSpeed(clamped)
-                deckB.setPlaybackSpeed(clamped)
+                val pitch = if (pitchLockEnabled) 1f else clamped
+                val params = androidx.media3.common.PlaybackParameters(clamped, pitch)
+                deckA.playbackParameters = params
+                deckB.playbackParameters = params
             }
         }
     }
@@ -892,8 +927,10 @@ class DualDeckAudioEngine(
                     val epoch = transitionEpoch.get()
                     val fadeSec = crossfadeSeconds.coerceIn(0f, 12f)
                     val fadeMs = (fadeSec * 1000L).toLong()
+                    // Enough lead time for the next stream to resolve and buffer before
+                    // the crossfade window opens.
                     val prebufferWindowMs = if (fadeSec > 0f) {
-                        max((fadeSec + 8f) * 1000f, 12_000f).toLong()
+                        max((fadeSec + 15f) * 1000f, 25_000f).toLong()
                     } else {
                         12_000L
                     }

@@ -301,6 +301,12 @@ fun SettingsScreen(
                         accent = cyan,
                         onSelect = { viewModel.setHapticsIntensity(HapticsIntensity.entries[it]) }
                     )
+                    androidx.compose.material3.TextButton(
+                        onClick = { viewModel.testHaptics() },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Test vibration", color = cyan, fontSize = 12.sp)
+                    }
                     SettingsToggleRow(
                         title = "Pace-Lock Running Mode",
                         subtitle = "Match playback speed to your running cadence with pitch lock",

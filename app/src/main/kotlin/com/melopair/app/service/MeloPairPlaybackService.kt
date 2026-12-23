@@ -214,14 +214,27 @@ class MeloPairPlaybackService : MediaSessionService() {
     private var roomWifiLock: android.net.wifi.WifiManager.WifiLock? = null
     private var playbackWakeLock: android.os.PowerManager.WakeLock? = null
     private var playbackWifiLock: android.net.wifi.WifiManager.WifiLock? = null
+    private var resumeAfterDeviceReturn = false
     private val roomAudioDeviceCallback = object : android.media.AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<out android.media.AudioDeviceInfo>?) {
+            if (resumeAfterDeviceReturn) {
+                resumeAfterDeviceReturn = false
+                if (settingsRepository.settings.value.bluetoothAutoResume &&
+                    !runCatching { audioEngine.isPlaying() }.getOrDefault(false)
+                ) {
+                    resume()
+                }
+            }
             if (roomSyncManager.syncState.value.connected) {
                 roomSyncManager.loadLatencyNudgeForDevice(audioEngine.getCurrentOutputDeviceKey())
             }
         }
 
         override fun onAudioDevicesRemoved(removedDevices: Array<out android.media.AudioDeviceInfo>?) {
+            // Headphones unplugged / Bluetooth lost: remember so we can resume when it returns.
+            if (runCatching { audioEngine.isPlaying() }.getOrDefault(false)) {
+                resumeAfterDeviceReturn = true
+            }
             if (roomSyncManager.syncState.value.connected) {
                 roomSyncManager.loadLatencyNudgeForDevice(audioEngine.getCurrentOutputDeviceKey())
             }
@@ -493,7 +506,11 @@ class MeloPairPlaybackService : MediaSessionService() {
                     audioEngine.seekTo(pendingSeek.coerceIn(0L, progress.durationMs))
                 }
 
-                val effectiveSec = (progress.currentPositionMs / 1000.0 + _uiState.value.lyricsOffsetSec + 0.15).coerceAtLeast(0.0)
+                val globalLyricOffsetSec =
+                    settingsRepository.settings.value.globalLyricOffsetMs / 1000.0
+                val effectiveSec =
+                    (progress.currentPositionMs / 1000.0 + _uiState.value.lyricsOffsetSec +
+                        globalLyricOffsetSec + 0.15).coerceAtLeast(0.0)
                 val currentLyrics = _uiState.value.lyrics
 
                 var activeIdx = -1
@@ -1786,6 +1803,11 @@ class MeloPairPlaybackService : MediaSessionService() {
         }
     }
 
+    /** One-shot vibration for the Settings test button. */
+    fun testHaptics() {
+        haptics.testVibrate()
+    }
+
     fun setHapticsIntensity(mode: HapticsIntensity) {
         haptics.setIntensity(mode)
         audioEngine.setHapticsEnabled(mode != HapticsIntensity.OFF)
@@ -1924,6 +1946,11 @@ class MeloPairPlaybackService : MediaSessionService() {
                 setHapticsIntensity(HapticsIntensity.fromName(settings.hapticsIntensity))
                 if (settings.paceLockEnabled != paceLock.isRunning()) {
                     setPaceLockEnabled(settings.paceLockEnabled)
+                }
+                audioEngine.gaplessEnabled = settings.gaplessPlayback
+                audioEngine.updatePitchLock(settings.pitchLock)
+                if (!paceLock.isRunning()) {
+                    audioEngine.setPlaybackSpeed(settings.playbackSpeed)
                 }
                 _uiState.update { it.copy(energyArcMode = settings.energyArcMode) }
             }

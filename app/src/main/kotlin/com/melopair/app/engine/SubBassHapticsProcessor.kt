@@ -142,6 +142,7 @@ class SubBassHapticsProcessor : BaseAudioProcessor() {
 
         output.flip()
         if (fired) {
+            Log.d(TAG, "kick detected strength=$peakStrength")
             val callback = onKick
             if (callback != null) {
                 runCatching { callback(peakStrength) }

@@ -170,6 +170,14 @@ class MainActivity : ComponentActivity() {
                 }
             }
             val playerState by viewModel.playerUiState.collectAsState()
+            val appSettings by viewModel.settings.collectAsState()
+            LaunchedEffect(appSettings.keepScreenOn) {
+                if (appSettings.keepScreenOn) {
+                    window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                } else {
+                    window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+            }
             val dynamicPrimary = rememberAlbumAccentColor(playerState.currentTrack?.effectiveArtwork)
             MeloPairTheme(
                 isLiteMode = playerState.isLiteMode,
@@ -775,6 +783,7 @@ fun MainContent(viewModel: MeloPairViewModel) {
                 onEqualizerBandChanged = { band, gain -> viewModel.setEqualizerBand(band, gain) },
                 onFxEnabledChanged = { viewModel.setFxEnabled(it) },
                 lyricEmojisEnabled = lyricSettings.lyricMoodEmojis,
+                vinylSpinEnabled = lyricSettings.vinylSpinAnimation,
                 playlists = playlists,
                 onAddToPlaylist = { playlistId, t -> viewModel.addTrackToPlaylist(playlistId, t) }
             )

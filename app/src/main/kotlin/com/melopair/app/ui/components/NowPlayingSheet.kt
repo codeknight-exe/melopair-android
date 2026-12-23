@@ -202,6 +202,7 @@ fun NowPlayingSheet(
     onBoom3dNightModeToggle: (Boolean) -> Unit = {},
     onBoom3dProfileSelect: (String) -> Unit = {},
     lyricEmojisEnabled: Boolean = true,
+    vinylSpinEnabled: Boolean = true,
     playlists: List<com.melopair.app.db.PlaylistEntity> = emptyList(),
     onAddToPlaylist: (String, Track) -> Unit = { _, _ -> }
 ) {
@@ -477,8 +478,8 @@ fun NowPlayingSheet(
 
                 // Smoothly rotating vinyl artwork that pauses cleanly without snapping
                 var vinylRotation by remember { mutableFloatStateOf(0f) }
-                LaunchedEffect(playerState.isPlaying, isLite) {
-                    if (playerState.isPlaying && !isLite) {
+                LaunchedEffect(playerState.isPlaying, isLite, vinylSpinEnabled) {
+                    if (playerState.isPlaying && !isLite && vinylSpinEnabled) {
                         var lastNanos = 0L
                         while (true) {
                             withFrameNanos { frameNanos ->

@@ -1650,6 +1650,11 @@ class MeloPairViewModel(application: Application) : AndroidViewModel(application
         MeloPairPlaybackService.instance?.setHapticsIntensity(mode)
     }
 
+    /** One-shot vibration so users can check their motor/system independent of the music. */
+    fun testHaptics() {
+        MeloPairPlaybackService.instance?.testHaptics()
+    }
+
     fun setLyricLoop(startMs: Long, endMs: Long) {
         MeloPairPlaybackService.instance?.setLyricLoop(startMs, endMs)
     }
