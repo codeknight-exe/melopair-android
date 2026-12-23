@@ -15,8 +15,8 @@ android {
     applicationId = "com.melopair.app"
     minSdk = 24
     targetSdk = 36
-    versionCode = 18
-    versionName = "4.3.6"
+    versionCode = 19
+    versionName = "4.3.7"
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
     // Optional keys come from the untracked local.properties, never from source.
