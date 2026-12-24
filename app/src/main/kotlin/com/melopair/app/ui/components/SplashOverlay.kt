@@ -34,6 +34,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -637,13 +638,6 @@ fun SplashOverlay(
         flyToHeader(fromScript = true)
     }
 
-    val currentPhase = phaseState.value
-    val bgAlpha = if (currentPhase == SplashPhase.FLY || currentPhase == SplashPhase.DONE) {
-        1f - flyP.value
-    } else {
-        1f
-    }
-
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -697,28 +691,23 @@ fun SplashOverlay(
                 }
             }
     ) {
-        // Background layer (fades out during fly-out to reveal home beneath)
+        // Background layer (fades out during fly-out to reveal home beneath).
+        // Alpha is read in the graphics layer so flyP ticks don't recompose.
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(SplashBackground.copy(alpha = bgAlpha.coerceIn(0f, 1f)))
+                .background(SplashBackground)
+                .graphicsLayer {
+                    alpha = if (phaseState.value == SplashPhase.FLY || phaseState.value == SplashPhase.DONE) {
+                        (1f - flyP.value).coerceIn(0f, 1f)
+                    } else {
+                        1f
+                    }
+                }
         )
 
         // Wordmark — sits behind the Canvas-drawn logo, slides out from behind it
         if (isFirstLaunch) {
-            val logoPxNow = dp(124f)
-            // Shift the whole lockup left as the name emerges so logo+name stay centred on screen
-            val shiftPx = (nameSize.width / 2f + dp(8f)) * wordP.value
-            val endX = logoPxNow / 2f + dp(16f) + nameSize.width / 2f
-            val wordX = -shiftPx + (-dp(14f) + (endX + dp(14f)) * wordP.value)
-            // Align the wordmark with the logo centre line (42% height), not the box centre
-            val wordY = (splashSize.height * 0.42f - splashSize.height / 2f).roundToInt()
-            val appear = ((wordP.value - 0.25f) / 0.3f).coerceIn(0f, 1f)
-            val flyFade = if (currentPhase == SplashPhase.FLY || currentPhase == SplashPhase.DONE) {
-                (1f - flyP.value * 1.6f).coerceIn(0f, 1f)
-            } else {
-                1f
-            }
             val nameText = remember {
                 buildAnnotatedString {
                     withStyle(SpanStyle(color = Color.White)) { append("Melo") }
@@ -734,8 +723,26 @@ fun SplashOverlay(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .onSizeChanged { nameSize = it }
-                    .offset { IntOffset(wordX.roundToInt(), wordY) }
-                    .alpha(appear * flyFade)
+                    // Position/alpha computed in layout+graphics layers (not composition)
+                    // so wordP/flyP ticks redraw instead of recomposing the whole splash.
+                    // The lockup shifts left as the name emerges to stay centred on screen.
+                    .offset {
+                        val shift = (nameSize.width / 2f + 8.dp.toPx()) * wordP.value
+                        val endX = 124.dp.toPx() / 2f + 16.dp.toPx() + nameSize.width / 2f
+                        val wx = -shift + (-14.dp.toPx() + (endX + 14.dp.toPx()) * wordP.value)
+                        // Align with the logo centre line (42% height), not the box centre
+                        val wy = (splashSize.height * 0.42f - splashSize.height / 2f).roundToInt()
+                        IntOffset(wx.roundToInt(), wy)
+                    }
+                    .graphicsLayer {
+                        val appear = ((wordP.value - 0.25f) / 0.3f).coerceIn(0f, 1f)
+                        val flyFade = if (phaseState.value == SplashPhase.FLY || phaseState.value == SplashPhase.DONE) {
+                            (1f - flyP.value * 1.6f).coerceIn(0f, 1f)
+                        } else {
+                            1f
+                        }
+                        alpha = appear * flyFade
+                    }
             )
         }
 
