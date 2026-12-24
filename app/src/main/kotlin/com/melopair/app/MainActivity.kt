@@ -161,27 +161,42 @@ class MainActivity : ComponentActivity() {
         if (!handleSpotifyCallback(intent)) handleRoomDeepLink(intent)
         handleUpdateNotificationIntent(intent)
 
+        // First-launch gate for the splash animation. Read synchronously (tiny
+        // pref) so the mode is known before the first frame — no async race.
+        val splashPrefs = getSharedPreferences("splash_gate", MODE_PRIVATE)
+        val isFirstLaunch = !splashPrefs.getBoolean("splash_seen_v1", false)
+        if (isFirstLaunch) {
+            splashPrefs.edit().putBoolean("splash_seen_v1", true).apply()
+        }
+
         setContent {
-            // Ask for notification permission AFTER the first frame: launching the
-            // permission dialog from onCreate paused the activity before it composed.
-            LaunchedEffect(Unit) {
-                // Also wait out the launch animation so the system dialog
-                // doesn't pop up over the splash.
-                delay(2400)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                    ContextCompat.checkSelfPermission(
-                        this@MainActivity,
-                        Manifest.permission.POST_NOTIFICATIONS
-                    ) != PackageManager.PERMISSION_GRANTED
-                ) {
-                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                }
-            }
             val playerState by viewModel.playerUiState.collectAsState()
             val appSettings by viewModel.settings.collectAsState()
+            val homeFeed by viewModel.homeFeedState.collectAsState()
+            val splashHomeReady = homeFeed.quickPicks.isNotEmpty() ||
+                homeFeed.trendingNow.isNotEmpty() ||
+                homeFeed.newReleases.isNotEmpty()
 
             // Cold-start launch animation; rememberSaveable so rotation doesn't replay it.
             var showSplash by rememberSaveable { mutableStateOf(true) }
+            // Exact on-screen bounds of the home header logo (the splash logo's fly-to target).
+            var headerIconRect by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+
+            // Notification permission only after the splash has finished and
+            // the logo has landed, so the system dialog never covers the animation.
+            LaunchedEffect(showSplash) {
+                if (!showSplash) {
+                    delay(350)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        ContextCompat.checkSelfPermission(
+                            this@MainActivity,
+                            Manifest.permission.POST_NOTIFICATIONS
+                        ) != PackageManager.PERMISSION_GRANTED
+                    ) {
+                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                }
+            }
             LaunchedEffect(appSettings.keepScreenOn) {
                 if (appSettings.keepScreenOn) {
                     window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -195,9 +210,15 @@ class MainActivity : ComponentActivity() {
                 dynamicPrimary = dynamicPrimary
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    MainContent(viewModel)
+                    MainContent(
+                        viewModel,
+                        onHeaderIconBounds = { headerIconRect = it }
+                    )
                     if (showSplash) {
                         SplashOverlay(
+                            isFirstLaunch = isFirstLaunch,
+                            homeReady = splashHomeReady,
+                            headerIconRect = headerIconRect,
                             onFinished = { showSplash = false }
                         )
                     }
@@ -289,7 +310,10 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun MainContent(viewModel: MeloPairViewModel) {
+fun MainContent(
+    viewModel: MeloPairViewModel,
+    onHeaderIconBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {}
+) {
     val selectedTab by viewModel.currentTab.collectAsState()
     val playerState by viewModel.playerUiState.collectAsState()
     val isExpanded by viewModel.isNowPlayingExpanded.collectAsState()
@@ -367,7 +391,7 @@ fun MainContent(viewModel: MeloPairViewModel) {
                     label = "tab_animation"
                 ) { tab ->
                     when (tab) {
-                        0 -> HomeScreen(viewModel)
+                        0 -> HomeScreen(viewModel, onHeaderIconBounds = onHeaderIconBounds)
                         1 -> SearchScreen(viewModel)
                         2 -> LibraryScreen(viewModel)
                         3 -> RoomsScreen(viewModel)

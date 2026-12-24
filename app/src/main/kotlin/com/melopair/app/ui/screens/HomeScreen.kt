@@ -64,6 +64,8 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
@@ -92,7 +94,8 @@ import kotlinx.coroutines.withContext
 @Composable
 fun HomeScreen(
     viewModel: MeloPairViewModel,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onHeaderIconBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {}
 ) {
     val pickedTracks by viewModel.homePicked.collectAsState()
     val trendingTracks by viewModel.homeTrending.collectAsState()
@@ -289,6 +292,7 @@ fun HomeScreen(
                             modifier = Modifier
                                 .size(30.dp)
                                 .clip(RoundedCornerShape(8.dp))
+                                .onGloballyPositioned { onHeaderIconBounds(it.boundsInRoot()) }
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(

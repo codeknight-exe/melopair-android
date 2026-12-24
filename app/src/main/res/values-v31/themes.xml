@@ -9,5 +9,8 @@
         <item name="android:navigationBarColor">#07080b</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowSplashScreenBackground">#07080b</item>
+        <!-- Hide the system splash icon: our first frame starts with two dots on
+             the same dark background, so a system logo would double up. -->
+        <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
     </style>
 </resources>
