@@ -634,6 +634,17 @@ class MeloPairViewModel(application: Application) : AndroidViewModel(application
         ).show()
     }
 
+    /** Slots a song in right after the current track (plays next). */
+    fun playNext(track: Track) {
+        val service = MeloPairPlaybackService.instance ?: return
+        service.addToNativeQueueNext(track)
+        android.widget.Toast.makeText(
+            context,
+            "\"${track.title}\" plays next",
+            android.widget.Toast.LENGTH_SHORT
+        ).show()
+    }
+
     fun seekTo(positionMs: Long) {
         val service = MeloPairPlaybackService.instance ?: return
         service.seekTo(positionMs)

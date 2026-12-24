@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -1078,7 +1079,9 @@ fun HomeScreen(
                                 onClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     viewModel.playTrack(track)
-                                }
+                                },
+                                onAddToQueue = { viewModel.addToUpNext(track) },
+                                onPlayNext = { viewModel.playNext(track) }
                             )
                         }
                     }
@@ -1128,7 +1131,9 @@ fun HomeScreen(
                                 onClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     viewModel.playTrack(track)
-                                }
+                                },
+                                onAddToQueue = { viewModel.addToUpNext(track) },
+                                onPlayNext = { viewModel.playNext(track) }
                             )
                         }
                     }
@@ -1165,7 +1170,8 @@ fun HomeScreen(
                     },
                     onLikeClick = { viewModel.toggleLike(track) },
                     onDownloadClick = { viewModel.toggleDownload(track) },
-                    onQueueAddClick = { viewModel.addToUpNext(track) }
+                    onQueueAddClick = { viewModel.addToUpNext(track) },
+                    onPlayNextClick = { viewModel.playNext(track) }
                 )
             }
 
@@ -1201,13 +1207,21 @@ private fun HomeSquareTrackCard(
     isLite: Boolean,
     accentColor: Color,
     onPrimary: Color,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onAddToQueue: (() -> Unit)? = null,
+    onPlayNext: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
+    var showQueueSheet by remember { mutableStateOf(false) }
     Column(
         modifier = Modifier
             .width(136.dp)
-            .clickable(onClick = onClick)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = {
+                    if (onAddToQueue != null || onPlayNext != null) showQueueSheet = true
+                }
+            )
     ) {
         Box(
             modifier = Modifier
@@ -1264,6 +1278,21 @@ private fun HomeSquareTrackCard(
             fontSize = 11.sp,
             maxLines = 1,
             modifier = Modifier.basicMarquee()
+        )
+    }
+
+    if (showQueueSheet) {
+        com.melopair.app.ui.components.TrackQueueActionsSheet(
+            track = track,
+            onDismiss = { showQueueSheet = false },
+            onAddToQueue = {
+                showQueueSheet = false
+                onAddToQueue?.invoke()
+            },
+            onPlayNext = {
+                showQueueSheet = false
+                onPlayNext?.invoke()
+            }
         )
     }
 }

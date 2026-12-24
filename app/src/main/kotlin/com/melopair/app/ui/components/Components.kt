@@ -10,6 +10,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -31,10 +32,13 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -49,6 +53,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -72,7 +77,8 @@ fun TrackItemRow(
     onClick: () -> Unit,
     onLikeClick: () -> Unit = {},
     onDownloadClick: (() -> Unit)? = null,
-    onQueueAddClick: (() -> Unit)? = null
+    onQueueAddClick: (() -> Unit)? = null,
+    onPlayNextClick: (() -> Unit)? = null
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -81,6 +87,7 @@ fun TrackItemRow(
         animationSpec = spring(stiffness = 500f),
         label = "press_scale"
     )
+    var showQueueSheet by remember { mutableStateOf(false) }
 
     val primary = MaterialTheme.colorScheme.primary
     val (cleanTitle, _) = remember(track.title) { formatTrackTitle(track.title) }
@@ -89,7 +96,14 @@ fun TrackItemRow(
         modifier = Modifier
             .fillMaxWidth()
             .scale(scale)
-            .clickable(interactionSource = interactionSource, indication = ripple(), onClick = onClick)
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = ripple(),
+                onClick = onClick,
+                onLongClick = {
+                    if (onQueueAddClick != null || onPlayNextClick != null) showQueueSheet = true
+                }
+            )
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -214,6 +228,105 @@ fun TrackItemRow(
                 )
             }
         }
+    }
+
+    if (showQueueSheet) {
+        TrackQueueActionsSheet(
+            track = track,
+            onDismiss = { showQueueSheet = false },
+            onAddToQueue = {
+                showQueueSheet = false
+                onQueueAddClick?.invoke()
+            },
+            onPlayNext = {
+                showQueueSheet = false
+                onPlayNextClick?.invoke()
+            }
+        )
+    }
+}
+
+/**
+ * Long-press actions for a song: append it to the end of Up Next ("Add to queue")
+ * or slot it in right after the current track ("Play next").
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TrackQueueActionsSheet(
+    track: Track,
+    onDismiss: () -> Unit,
+    onAddToQueue: () -> Unit,
+    onPlayNext: () -> Unit
+) {
+    val (cleanTitle, _) = remember(track.title) { formatTrackTitle(track.title) }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xFF121216),
+        contentColor = Color.White
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 32.dp)
+        ) {
+            Text(
+                text = cleanTitle,
+                color = TextPrimary,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = track.artist,
+                color = TextMuted,
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            SheetActionRow(
+                icon = Icons.Default.PlaylistAdd,
+                label = "Add to queue",
+                onClick = onAddToQueue
+            )
+            SheetActionRow(
+                icon = Icons.Default.SkipNext,
+                label = "Play next",
+                onClick = onPlayNext
+            )
+        }
+    }
+}
+
+@Composable
+private fun SheetActionRow(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = TextPrimary,
+            modifier = Modifier.size(22.dp)
+        )
+        Spacer(modifier = Modifier.width(14.dp))
+        Text(
+            text = label,
+            color = TextPrimary,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Medium
+        )
     }
 }
 
