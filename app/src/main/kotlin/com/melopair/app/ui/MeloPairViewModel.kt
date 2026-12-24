@@ -617,6 +617,23 @@ class MeloPairViewModel(application: Application) : AndroidViewModel(application
         service.toggleQueueShuffle()
     }
 
+    /** Cycles Repeat: Off → All → One → Off. */
+    fun toggleRepeatMode() {
+        val service = MeloPairPlaybackService.instance ?: return
+        service.toggleRepeatMode()
+    }
+
+    /** Appends a song to the end of Up Next without interrupting playback. */
+    fun addToUpNext(track: Track) {
+        val service = MeloPairPlaybackService.instance ?: return
+        service.addToNativeQueue(track)
+        android.widget.Toast.makeText(
+            context,
+            "Added \"${track.title}\" to Up Next",
+            android.widget.Toast.LENGTH_SHORT
+        ).show()
+    }
+
     fun seekTo(positionMs: Long) {
         val service = MeloPairPlaybackService.instance ?: return
         service.seekTo(positionMs)

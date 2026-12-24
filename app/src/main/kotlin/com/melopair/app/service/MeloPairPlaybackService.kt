@@ -463,7 +463,7 @@ class MeloPairPlaybackService : MediaSessionService() {
                             return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                         }
                         CUSTOM_CMD_CYCLE_REPEAT_SHUFFLE -> {
-                            toggleShuffleOrRepeatMode()
+                            toggleRepeatMode()
                             return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                         }
                     }
@@ -2188,7 +2188,7 @@ class MeloPairPlaybackService : MediaSessionService() {
         updateSessionCustomLayout()
     }
 
-    private fun toggleShuffleOrRepeatMode() {
+    fun toggleRepeatMode() {
         val currentRepeat = _uiState.value.repeatMode
         val nextRepeat = when (currentRepeat) {
             Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL

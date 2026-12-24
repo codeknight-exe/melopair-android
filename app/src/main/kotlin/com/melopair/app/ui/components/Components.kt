@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -70,7 +71,8 @@ fun TrackItemRow(
     isDownloaded: Boolean = false,
     onClick: () -> Unit,
     onLikeClick: () -> Unit = {},
-    onDownloadClick: (() -> Unit)? = null
+    onDownloadClick: (() -> Unit)? = null,
+    onQueueAddClick: (() -> Unit)? = null
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -200,6 +202,17 @@ fun TrackItemRow(
                 tint = if (isLiked) primary else TextMuted,
                 modifier = Modifier.size(20.dp)
             )
+        }
+
+        if (onQueueAddClick != null) {
+            IconButton(onClick = onQueueAddClick, modifier = Modifier.size(48.dp)) {
+                Icon(
+                    imageVector = Icons.Default.PlaylistAdd,
+                    contentDescription = "Add to Up Next",
+                    tint = TextMuted,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
         }
     }
 }

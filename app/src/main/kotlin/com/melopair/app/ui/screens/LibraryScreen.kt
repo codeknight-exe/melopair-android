@@ -287,7 +287,8 @@ fun LibraryScreen(
                                     isDownloaded = downloadedIds.contains(track.effectiveId),
                                     onClick = { viewModel.playTrack(track) },
                                     onLikeClick = { viewModel.toggleLike(track) },
-                                    onDownloadClick = { viewModel.toggleDownload(track) }
+                                    onDownloadClick = { viewModel.toggleDownload(track) },
+                                    onQueueAddClick = { viewModel.addToUpNext(track) }
                                 )
                             }
                         }
@@ -309,7 +310,8 @@ fun LibraryScreen(
                                 isDownloaded = downloadedIds.contains(track.effectiveId),
                                 onClick = { viewModel.playTrack(track) },
                                 onLikeClick = { viewModel.toggleLike(track) },
-                                onDownloadClick = { viewModel.toggleDownload(track) }
+                                onDownloadClick = { viewModel.toggleDownload(track) },
+                                onQueueAddClick = { viewModel.addToUpNext(track) }
                             )
                         }
                     }
@@ -340,7 +342,8 @@ fun LibraryScreen(
                                 isLiked = likedIds.contains(track.effectiveId),
                                 isDownloaded = downloadedIds.contains(track.effectiveId),
                                 onClick = { viewModel.playTrack(track) },
-                                onLikeClick = { viewModel.toggleLike(track) }
+                                onLikeClick = { viewModel.toggleLike(track) },
+                                onQueueAddClick = { viewModel.addToUpNext(track) }
                             )
                         }
                     }

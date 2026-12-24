@@ -1164,7 +1164,8 @@ fun HomeScreen(
                         viewModel.playTrack(track)
                     },
                     onLikeClick = { viewModel.toggleLike(track) },
-                    onDownloadClick = { viewModel.toggleDownload(track) }
+                    onDownloadClick = { viewModel.toggleDownload(track) },
+                    onQueueAddClick = { viewModel.addToUpNext(track) }
                 )
             }
 

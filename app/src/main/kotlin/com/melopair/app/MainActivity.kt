@@ -750,6 +750,8 @@ fun MainContent(viewModel: MeloPairViewModel) {
                 onNextClick = { viewModel.nextTrack() },
                 onPrevClick = { viewModel.previousTrack() },
                 onShuffleToggle = { viewModel.toggleQueueShuffle() },
+                onRepeatToggle = { viewModel.toggleRepeatMode() },
+                onAddToQueue = { viewModel.addToUpNext(it) },
                 onSeek = { viewModel.seekTo(it) },
                 onCrossfadeChanged = { viewModel.setCrossfadeSeconds(it) },
                 onPresetSelected = { viewModel.setPreset(it) },

@@ -628,7 +628,8 @@ fun SearchScreen(
                     isDownloaded = downloadedIds.contains(track.effectiveId),
                     onClick = { viewModel.onSearchTrackClicked(track) },
                     onLikeClick = { viewModel.toggleLike(track) },
-                    onDownloadClick = { viewModel.toggleDownload(track) }
+                    onDownloadClick = { viewModel.toggleDownload(track) },
+                    onQueueAddClick = { viewModel.addToUpNext(track) }
                 )
             }
         }

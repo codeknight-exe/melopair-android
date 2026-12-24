@@ -173,6 +173,8 @@ fun NowPlayingSheet(
     onNextClick: () -> Unit,
     onPrevClick: () -> Unit,
     onShuffleToggle: () -> Unit = {},
+    onRepeatToggle: () -> Unit = {},
+    onAddToQueue: (Track) -> Unit = { _ -> },
     onSeek: (Long) -> Unit,
     onCrossfadeChanged: (Float) -> Unit,
     onPresetSelected: (String) -> Unit,
@@ -363,6 +365,13 @@ fun NowPlayingSheet(
                                 expanded = showOverflowMenu,
                                 onDismissRequest = { showOverflowMenu = false }
                             ) {
+                                DropdownMenuItem(
+                                    text = { Text("Add to Up Next") },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        onAddToQueue(track)
+                                    }
+                                )
                                 DropdownMenuItem(
                                     text = { Text("Add to Playlist") },
                                     onClick = {
@@ -731,7 +740,7 @@ fun NowPlayingSheet(
                             .clip(CircleShape)
                             .pressScale(pressedScale = 0.95f, isLiteMode = isLite) {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                showBoom3dSheet = true
+                                onRepeatToggle()
                             },
                         contentAlignment = Alignment.Center
                     ) {
