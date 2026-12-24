@@ -13,6 +13,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -284,11 +285,13 @@ fun Modifier.meloFrosted(
 fun Modifier.pressScale(
     pressedScale: Float = 0.95f,
     isLiteMode: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit
 ): Modifier = composed {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val currentOnClick by rememberUpdatedState(onClick)
+    val currentOnLongClick by rememberUpdatedState(onLongClick)
     val targetScale = if (isPressed) {
         if (isLiteMode) 0.97f else pressedScale
     } else 1.0f
@@ -308,10 +311,11 @@ fun Modifier.pressScale(
             scaleX = scale
             scaleY = scale
         }
-        .clickable(
+        .combinedClickable(
             interactionSource = interactionSource,
             indication = ripple(),
-            onClick = { currentOnClick() }
+            onClick = { currentOnClick() },
+            onLongClick = currentOnLongClick?.let { fn -> { fn() } }
         )
 }
 

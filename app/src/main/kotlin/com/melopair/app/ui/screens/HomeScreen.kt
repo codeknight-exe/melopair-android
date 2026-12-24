@@ -220,6 +220,9 @@ fun HomeScreen(
         else base.ifEmpty { pickedTracks }
     }
 
+    // Long-press target for hero / Quick Picks cards; one shared queue sheet for the feed.
+    var queueSheetTrack by remember { mutableStateOf<Track?>(null) }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -516,10 +519,13 @@ fun HomeScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 20.dp, vertical = 6.dp)
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                viewModel.playTrack(continueTrack)
-                            }
+                            .combinedClickable(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    viewModel.playTrack(continueTrack)
+                                },
+                                onLongClick = { queueSheetTrack = continueTrack }
+                            )
                     ) {
                     Row(
                         modifier = Modifier
@@ -650,7 +656,7 @@ fun HomeScreen(
                                     if (isLite) Color(0xFF242429) else Color.White.copy(alpha = 0.15f),
                                     RoundedCornerShape(16.dp)
                                 )
-                                .pressScale(pressedScale = 0.95f, isLiteMode = isLite) {
+                                .pressScale(pressedScale = 0.95f, isLiteMode = isLite, onLongClick = { queueSheetTrack = track }) {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     viewModel.playTrack(track)
                                 }
@@ -844,7 +850,7 @@ fun HomeScreen(
                                                             else GlassCardBorder,
                                                             tileShape
                                                         )
-                                                        .pressScale(pressedScale = 0.95f, isLiteMode = isLite) {
+                                                        .pressScale(pressedScale = 0.95f, isLiteMode = isLite, onLongClick = { queueSheetTrack = track }) {
                                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                             viewModel.playTrack(track)
                                                         }
@@ -943,10 +949,13 @@ fun HomeScreen(
                             Column(
                                 modifier = Modifier
                                     .width(136.dp)
-                                    .clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        viewModel.playTrack(track)
-                                    }
+                                    .combinedClickable(
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            viewModel.playTrack(track)
+                                        },
+                                        onLongClick = { queueSheetTrack = track }
+                                    )
                             ) {
                                 Box(
                                     modifier = Modifier
@@ -1196,6 +1205,21 @@ fun HomeScreen(
                 }
             }
         }
+        }
+
+        queueSheetTrack?.let { queuedTrack ->
+            com.melopair.app.ui.components.TrackQueueActionsSheet(
+                track = queuedTrack,
+                onDismiss = { queueSheetTrack = null },
+                onAddToQueue = {
+                    queueSheetTrack = null
+                    viewModel.addToUpNext(queuedTrack)
+                },
+                onPlayNext = {
+                    queueSheetTrack = null
+                    viewModel.playNext(queuedTrack)
+                }
+            )
         }
     }
 }
