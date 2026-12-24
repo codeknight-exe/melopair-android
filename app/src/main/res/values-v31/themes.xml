@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- API 31+: the system splash (shown before the first frame) must match the
+     app's dark background, otherwise Android 12+ shows a white launch frame
+     that clashes with the Compose launch animation that follows it. -->
+<resources>
+    <style name="Theme.MeloPair" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:windowBackground">#07080b</item>
+        <item name="android:statusBarColor">#07080b</item>
+        <item name="android:navigationBarColor">#07080b</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowSplashScreenBackground">#07080b</item>
+    </style>
+</resources>

@@ -78,7 +78,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -101,6 +104,7 @@ import com.melopair.app.ui.components.LiquidGlassSurface
 import com.melopair.app.ui.components.LocalBackdropGraphicsLayer
 import com.melopair.app.ui.components.MiniPlayer
 import com.melopair.app.ui.components.NowPlayingSheet
+import com.melopair.app.ui.components.SplashOverlay
 import com.melopair.app.ui.components.TasteImportSheet
 import com.melopair.app.ui.screens.HomeScreen
 import com.melopair.app.ui.screens.LibraryScreen
@@ -114,6 +118,7 @@ import com.melopair.app.ui.theme.ObsidianOled
 import com.melopair.app.ui.theme.pressScale
 import com.melopair.app.ui.theme.rememberAlbumAccentColor
 import com.melopair.app.ui.theme.tactilePress
+import kotlinx.coroutines.delay
 import androidx.compose.material3.MaterialTheme
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
@@ -160,6 +165,9 @@ class MainActivity : ComponentActivity() {
             // Ask for notification permission AFTER the first frame: launching the
             // permission dialog from onCreate paused the activity before it composed.
             LaunchedEffect(Unit) {
+                // Also wait out the launch animation so the system dialog
+                // doesn't pop up over the splash.
+                delay(2400)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                     ContextCompat.checkSelfPermission(
                         this@MainActivity,
@@ -171,6 +179,9 @@ class MainActivity : ComponentActivity() {
             }
             val playerState by viewModel.playerUiState.collectAsState()
             val appSettings by viewModel.settings.collectAsState()
+
+            // Cold-start launch animation; rememberSaveable so rotation doesn't replay it.
+            var showSplash by rememberSaveable { mutableStateOf(true) }
             LaunchedEffect(appSettings.keepScreenOn) {
                 if (appSettings.keepScreenOn) {
                     window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -183,7 +194,14 @@ class MainActivity : ComponentActivity() {
                 isLiteMode = playerState.isLiteMode,
                 dynamicPrimary = dynamicPrimary
             ) {
-                MainContent(viewModel)
+                Box(modifier = Modifier.fillMaxSize()) {
+                    MainContent(viewModel)
+                    if (showSplash) {
+                        SplashOverlay(
+                            onFinished = { showSplash = false }
+                        )
+                    }
+                }
             }
         }
     }
