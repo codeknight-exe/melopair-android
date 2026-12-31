@@ -51,6 +51,13 @@ import com.melopair.app.ui.theme.MeloTheme
  */
 val LocalBackdropGraphicsLayer = staticCompositionLocalOf<GraphicsLayer?> { null }
 
+enum class GlassTier {
+    Subtle,
+    Card,
+    Chrome,
+    Sheet
+}
+
 private const val LIQUID_GLASS_AGSL = """
     uniform shader contents;
     uniform float2 resolution;
@@ -89,14 +96,19 @@ private const val LIQUID_GLASS_AGSL = """
         float refractOffset = (1.0 - 1.0 / 1.48) * bezelWidth * curve;
         float2 refractedCoord = fragCoord - normal * refractOffset;
 
-        // Subtle RGB chromatic dispersion (~2.0px) restricted to the curved bezel rim
-        float dispersion = 2.0 * curve;
+        // Subtle RGB chromatic dispersion (~1.6px) restricted to the curved bezel rim
+        float dispersion = 1.6 * curve;
         half rChan = contents.eval(refractedCoord + normal * dispersion).r;
         half gChan = contents.eval(refractedCoord).g;
         half bChan = contents.eval(refractedCoord - normal * dispersion).b;
         half aChan = contents.eval(refractedCoord).a;
 
-        return half4(rChan, gChan, bChan, aChan);
+        // Subtle directional Fresnel catchlight (stronger on top-left rim, gentle on bottom-right)
+        float2 lightDir = normalize(float2(-0.55, -0.83));
+        float fresnel = clamp(dot(normal, lightDir), 0.0, 1.0) * curve * 0.14 + curve * 0.04;
+        half3 lit = clamp(half3(rChan, gChan, bChan) + half3(fresnel), 0.0, 1.0);
+
+        return half4(lit, aChan);
     }
 """
 
@@ -105,16 +117,22 @@ private const val LIQUID_GLASS_AGSL = """
  * Separates the glass background layer from crisp foreground content (never blurs child text/icons).
  * - Lite Mode: Solid #101013 + 1.dp #242429 border.
  * - API 33+: GraphicsLayer backdrop capture + AGSL RuntimeShader (SDF bezel, IOR=1.48 refraction,
- *   ~2px RGB dispersion) + frost/depth tint + directional specular rim highlight.
- * - API < 33: Translucent #B816161C + 1.dp vertical specular gradient border + top highlight.
+ *   ~1.6px RGB dispersion, Fresnel edge catchlight) + crystal-clear optical tint + specular rim highlight.
+ * - API < 33: Crystal-clear translucent tint + directional top catchlight + 1.dp specular gradient border.
  */
 @Composable
 fun LiquidGlassSurface(
     modifier: Modifier = Modifier,
     isLiteMode: Boolean = MeloTheme.isLite,
+    tier: GlassTier = GlassTier.Card,
     shape: Shape = RoundedCornerShape(24.dp),
     cornerRadiusDp: Dp = 24.dp,
-    bezelWidthDp: Dp = 16.dp,
+    bezelWidthDp: Dp = when (tier) {
+        GlassTier.Subtle -> 10.dp
+        GlassTier.Card -> 14.dp
+        GlassTier.Chrome -> 16.dp
+        GlassTier.Sheet -> 18.dp
+    },
     backdropGraphicsLayer: GraphicsLayer? = LocalBackdropGraphicsLayer.current,
     content: @Composable BoxScope.() -> Unit
 ) {
@@ -122,7 +140,7 @@ fun LiquidGlassSurface(
         Box(
             modifier = modifier
                 .clip(shape)
-                .background(Color(0xFF101013), shape)
+                .background(if (tier == GlassTier.Subtle) Color(0xFF141418) else Color(0xFF101013), shape)
                 .border(1.dp, Color(0xFF242429), shape),
             content = content
         )
@@ -135,13 +153,46 @@ fun LiquidGlassSurface(
     var rootOffset by remember { mutableStateOf(Offset.Zero) }
     var boxSize by remember { mutableStateOf(IntSize.Zero) }
 
-    val specularRimBrush = remember {
+    val tintAlpha = when (tier) {
+        GlassTier.Subtle -> 0.20f
+        GlassTier.Card -> 0.30f
+        GlassTier.Chrome -> 0.48f
+        GlassTier.Sheet -> 0.84f
+    }
+    val fallbackAlpha = when (tier) {
+        GlassTier.Subtle -> 0.42f
+        GlassTier.Card -> 0.56f
+        GlassTier.Chrome -> 0.74f
+        GlassTier.Sheet -> 0.90f
+    }
+    val chromeBlurPx = if (tier == GlassTier.Chrome) with(density) { 7.dp.toPx() } else 0f
+
+    val specularRimBrush = remember(tier) {
+        val topAlpha = when (tier) {
+            GlassTier.Subtle -> 0.28f
+            GlassTier.Card -> 0.36f
+            GlassTier.Chrome -> 0.44f
+            GlassTier.Sheet -> 0.32f
+        }
         Brush.linearGradient(
             colors = listOf(
-                Color.White.copy(alpha = 0.42f),
-                Color.White.copy(alpha = 0.14f),
-                Color.White.copy(alpha = 0.08f)
+                Color.White.copy(alpha = topAlpha),
+                Color.White.copy(alpha = 0.13f),
+                Color.White.copy(alpha = 0.06f)
             )
+        )
+    }
+
+    val topCatchlightBrush = remember(tier) {
+        val catchAlpha = when (tier) {
+            GlassTier.Subtle -> 0.08f
+            GlassTier.Card -> 0.10f
+            GlassTier.Chrome -> 0.13f
+            GlassTier.Sheet -> 0.09f
+        }
+        Brush.verticalGradient(
+            0.0f to Color.White.copy(alpha = catchAlpha),
+            0.28f to Color.Transparent
         )
     }
 
@@ -166,41 +217,25 @@ fun LiquidGlassSurface(
                 heightPx = boxSize.height.toFloat(),
                 cornerRadiusPx = cornerPx,
                 bezelWidthPx = bezelPx,
+                blurRadiusPx = chromeBlurPx,
                 modifier = Modifier.matchParentSize()
             )
-            // Light frost + depth tint (0.10f white glass tint)
+            // Crystal-clear depth tint + subtle top specular catchlight + directional rim
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .background(Color(0xFF0D0D0F).copy(alpha = 0.14f))
-                    .background(Color.White.copy(alpha = 0.10f))
+                    .background(Color(0xFF0A0C12).copy(alpha = tintAlpha))
+                    .background(topCatchlightBrush)
                     .border(1.dp, specularRimBrush, shape)
             )
         } else {
-            // Fallback for API < 33 or when no GraphicsLayer backdrop is provided
-            val fallbackBorder = remember {
-                Brush.linearGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.38f),
-                        Color.White.copy(alpha = 0.12f),
-                        Color.White.copy(alpha = 0.06f)
-                    )
-                )
-            }
+            // Graceful fallback for API < 33 or when no GraphicsLayer backdrop is provided
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .background(Color(0xA6181820), shape)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = 0.12f),
-                                Color.Transparent
-                            )
-                        ),
-                        shape
-                    )
-                    .border(1.dp, fallbackBorder, shape)
+                    .background(Color(0xFF0D0F16).copy(alpha = fallbackAlpha), shape)
+                    .background(topCatchlightBrush, shape)
+                    .border(1.dp, specularRimBrush, shape)
             )
         }
 
@@ -247,6 +282,7 @@ private fun LiquidGlassRefractiveBackdropApi33(
     heightPx: Float,
     cornerRadiusPx: Float,
     bezelWidthPx: Float,
+    blurRadiusPx: Float = 0f,
     modifier: Modifier = Modifier
 ) {
     if (widthPx <= 0f || heightPx <= 0f) return
@@ -254,7 +290,7 @@ private fun LiquidGlassRefractiveBackdropApi33(
     val shader = remember {
         runCatching { RuntimeShader(LIQUID_GLASS_AGSL) }.getOrNull()
     }
-    val renderEffect = remember(shader, widthPx, heightPx, cornerRadiusPx, bezelWidthPx) {
+    val renderEffect = remember(shader, widthPx, heightPx, cornerRadiusPx, bezelWidthPx, blurRadiusPx) {
         if (shader == null || widthPx <= 0f || heightPx <= 0f) {
             null
         } else {
@@ -262,7 +298,17 @@ private fun LiquidGlassRefractiveBackdropApi33(
                 shader.setFloatUniform("resolution", widthPx, heightPx)
                 shader.setFloatUniform("cornerRadius", cornerRadiusPx)
                 shader.setFloatUniform("bezelWidth", bezelWidthPx)
-                AndroidRenderEffect.createRuntimeShaderEffect(shader, "contents").asComposeRenderEffect()
+                val shaderEffect = AndroidRenderEffect.createRuntimeShaderEffect(shader, "contents")
+                if (blurRadiusPx > 0.5f) {
+                    val blurEffect = AndroidRenderEffect.createBlurEffect(
+                        blurRadiusPx,
+                        blurRadiusPx,
+                        android.graphics.Shader.TileMode.CLAMP
+                    )
+                    AndroidRenderEffect.createChainEffect(shaderEffect, blurEffect).asComposeRenderEffect()
+                } else {
+                    shaderEffect.asComposeRenderEffect()
+                }
             }.getOrNull()
         }
     }

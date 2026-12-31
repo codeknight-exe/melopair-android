@@ -65,6 +65,8 @@ import com.melopair.app.innertube.InnerTubeAudioPlugin
 import com.melopair.app.model.Track
 import com.melopair.app.ui.MeloPairViewModel
 import com.melopair.app.ui.components.FrostedCard
+import com.melopair.app.ui.components.GlassTier
+import com.melopair.app.ui.components.LiquidGlassSurface
 import com.melopair.app.ui.components.TrackItemRow
 import com.melopair.app.ui.components.formatTrackTitle
 import com.melopair.app.ui.theme.BorderSubtle
@@ -110,8 +112,9 @@ fun SearchScreen(
             .fillMaxSize()
             .background(if (com.melopair.app.ui.theme.MeloTheme.isLite) Color(0xFF000000) else Color.Transparent)
     ) {
-        // Search Input Bar wrapped in LiquidGlassSurface
-        com.melopair.app.ui.components.LiquidGlassSurface(
+        // Search Input Bar wrapped in LiquidGlassSurface (Chrome tier)
+        LiquidGlassSurface(
+            tier = GlassTier.Chrome,
             shape = RoundedCornerShape(28.dp),
             cornerRadiusDp = 28.dp,
             modifier = Modifier
@@ -167,21 +170,39 @@ fun SearchScreen(
         // YT Music Search Filter Chips (All, Songs, Albums, Artists, Playlists)
         val searchFilters = listOf("All", "Songs", "Albums", "Artists", "Playlists")
         LazyRow(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             items(searchFilters, key = { it }, contentType = { "filter_chip" }) { filter ->
-                FilterChip(
-                    selected = selectedFilter.equals(filter, ignoreCase = true),
-                    onClick = { viewModel.onSearchFilterChanged(filter) },
-                    label = { Text(filter, fontSize = 12.sp, fontWeight = FontWeight.Medium) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = primary,
-                        selectedLabelColor = onPrimary,
-                        containerColor = Color(0x1AFFFFFF),
-                        labelColor = TextSecondary
-                    )
-                )
+                val isSelected = selectedFilter.equals(filter, ignoreCase = true)
+                if (isSelected) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(primary)
+                            .border(1.dp, primary, RoundedCornerShape(50))
+                            .clickable { viewModel.onSearchFilterChanged(filter) }
+                            .padding(horizontal = 14.dp, vertical = 8.dp)
+                    ) {
+                        Text(filter, color = onPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                } else {
+                    LiquidGlassSurface(
+                        tier = GlassTier.Subtle,
+                        shape = RoundedCornerShape(50),
+                        cornerRadiusDp = 20.dp,
+                        modifier = Modifier.clickable { viewModel.onSearchFilterChanged(filter) }
+                    ) {
+                        Text(
+                            text = filter,
+                            color = TextSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                        )
+                    }
+                }
             }
         }
 
@@ -247,15 +268,15 @@ fun SearchScreen(
                 }
             }
 
-            Column(
+            LiquidGlassSurface(
+                tier = GlassTier.Sheet,
+                shape = RoundedCornerShape(20.dp),
+                cornerRadiusDp = 20.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Color(0xEB18181B))
-                    .border(1.dp, Color(0x14FFFFFF), RoundedCornerShape(16.dp))
-                    .padding(vertical = 6.dp)
             ) {
+                Column(modifier = Modifier.padding(vertical = 6.dp)) {
                 // 1. Instant 0ms Local History Matches (Saved Tracks first, then Saved Queries)
                 localHistoryMatches.take(5).forEach { item ->
                     when (item) {
@@ -316,6 +337,7 @@ fun SearchScreen(
                             )
                         }
                     }
+                }
                 }
             }
             Spacer(modifier = Modifier.height(8.dp))

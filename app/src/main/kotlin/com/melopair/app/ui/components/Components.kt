@@ -58,12 +58,17 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import coil.compose.AsyncImagePainter
 import coil.request.ImageRequest
 import com.melopair.app.model.Track
+import com.melopair.app.ui.theme.GlassSheetFill
+import com.melopair.app.ui.theme.MeloTheme
 import com.melopair.app.ui.theme.TextMuted
 import com.melopair.app.ui.theme.TextPrimary
 import com.melopair.app.ui.theme.TextSecondary
@@ -258,17 +263,36 @@ fun TrackQueueActionsSheet(
     onAddToQueue: () -> Unit,
     onPlayNext: () -> Unit
 ) {
+    val isLite = MeloTheme.isLite
     val (cleanTitle, _) = remember(track.title) { formatTrackTitle(track.title) }
+    val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF121216),
-        contentColor = Color.White
+        shape = sheetShape,
+        containerColor = if (isLite) Color(0xFF101013) else GlassSheetFill,
+        scrimColor = Color.Black.copy(alpha = 0.56f),
+        contentColor = Color.White,
+        dragHandle = null
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 32.dp)
+                .border(
+                    1.dp,
+                    if (isLite) Color(0xFF242429) else Color.White.copy(alpha = 0.14f),
+                    sheetShape
+                )
+                .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 32.dp)
         ) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .width(36.dp)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.White.copy(alpha = 0.25f))
+            )
+            Spacer(modifier = Modifier.height(14.dp))
             Text(
                 text = cleanTitle,
                 color = TextPrimary,
@@ -358,6 +382,8 @@ fun ShimmerBox(modifier: Modifier = Modifier) {
 @Composable
 fun FrostedCard(
     modifier: Modifier = Modifier,
+    tier: GlassTier = GlassTier.Card,
+    cornerRadiusDp: Dp = 20.dp,
     onClick: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
@@ -368,10 +394,64 @@ fun FrostedCard(
     }
 
     LiquidGlassSurface(
-        shape = RoundedCornerShape(20.dp),
-        cornerRadiusDp = 20.dp,
+        tier = tier,
+        shape = RoundedCornerShape(cornerRadiusDp),
+        cornerRadiusDp = cornerRadiusDp,
         modifier = modifier.then(clickModifier)
     ) {
         content()
+    }
+}
+
+/**
+ * Unified Liquid Glass Dialog used across Settings, Library, Rooms, and Now Playing.
+ */
+@Composable
+fun MeloGlassDialog(
+    onDismissRequest: () -> Unit,
+    title: String,
+    confirmButton: @Composable () -> Unit,
+    dismissButton: (@Composable () -> Unit)? = null,
+    content: @Composable () -> Unit
+) {
+    Dialog(
+        onDismissRequest = onDismissRequest,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        LiquidGlassSurface(
+            tier = GlassTier.Sheet,
+            shape = RoundedCornerShape(28.dp),
+            cornerRadiusDp = 28.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(22.dp)
+            ) {
+                Text(
+                    text = title,
+                    color = TextPrimary,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                content()
+                Spacer(modifier = Modifier.height(18.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (dismissButton != null) {
+                        dismissButton()
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    confirmButton()
+                }
+            }
+        }
     }
 }

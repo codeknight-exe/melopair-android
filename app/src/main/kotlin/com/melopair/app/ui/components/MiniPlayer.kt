@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -48,8 +49,6 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.melopair.app.model.PlayerUiState
-import com.melopair.app.ui.theme.FloatingDockFill
-import com.melopair.app.ui.theme.FloatingDockRimBrush
 import com.melopair.app.ui.theme.TextPrimary
 import com.melopair.app.ui.theme.pressScale
 
@@ -62,6 +61,7 @@ fun MiniPlayer(
     onPrevClick: () -> Unit = {},
     hasAvailableHandoff: Boolean = false,
     onHandoffClick: () -> Unit = {},
+    backdropGraphicsLayer: GraphicsLayer? = LocalBackdropGraphicsLayer.current,
     modifier: Modifier = Modifier
 ) {
     val track = playerState.currentTrack ?: return
@@ -77,26 +77,20 @@ fun MiniPlayer(
             .build()
     }
 
-    val shape = RoundedCornerShape(18.dp)
-    val liteBorderBrush = remember {
-        Brush.linearGradient(listOf(Color(0xFF242429), Color(0xFF242429)))
-    }
-
+    val shape = RoundedCornerShape(22.dp)
     var totalDrag by remember { mutableFloatStateOf(0f) }
 
-    Box(
+    LiquidGlassSurface(
+        isLiteMode = isLite,
+        tier = GlassTier.Chrome,
+        shape = shape,
+        cornerRadiusDp = 22.dp,
+        backdropGraphicsLayer = backdropGraphicsLayer,
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .height(64.dp)
-            .clip(shape)
-            .background(if (isLite) Color(0xFF101013) else FloatingDockFill)
-            .border(
-                1.dp,
-                if (isLite) liteBorderBrush else FloatingDockRimBrush,
-                shape
-            )
-            .pressScale(pressedScale = 0.95f, isLiteMode = isLite) {
+            .pressScale(pressedScale = 0.96f, isLiteMode = isLite) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onExpandClick()
             }
@@ -117,7 +111,7 @@ fun MiniPlayer(
                 )
             }
     ) {
-        // 2.dp #FF784E bottom hairline progress bar (replaces half-grey background fill)
+        // 2.dp hairline progress bar along the bottom edge
         MiniPlayerProgressFill(
             progressProvider = {
                 val dur = playerState.durationMs
@@ -227,7 +221,7 @@ private fun MiniPlayerProgressFill(
             modifier = modifier
                 .fillMaxWidth(fraction)
                 .height(2.dp)
-                .background(if (isLite) MaterialTheme.colorScheme.primary else Color(0xFFFF784E))
+                .background(MaterialTheme.colorScheme.primary)
         )
     }
 }

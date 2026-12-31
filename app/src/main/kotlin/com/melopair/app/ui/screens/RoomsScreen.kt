@@ -92,6 +92,7 @@ import com.melopair.app.rooms.RoomTransport
 import kotlinx.coroutines.delay
 import com.melopair.app.ui.MeloPairViewModel
 import com.melopair.app.ui.components.FrostedCard
+import com.melopair.app.ui.components.MeloGlassDialog
 import com.melopair.app.ui.components.SleekGlassSlider
 import com.melopair.app.ui.theme.BorderSubtle
 import com.melopair.app.ui.theme.TextMuted
@@ -595,101 +596,90 @@ fun RoomsScreen(
     }
 
     if (showRoomSearchModal) {
-        androidx.compose.material3.AlertDialog(
+        MeloGlassDialog(
             onDismissRequest = { showRoomSearchModal = false },
-            containerColor = Color(0xFF0D0D0F),
-            title = {
-                Text(
-                    text = "Add Song to Room Queue",
-                    color = TextPrimary,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold
+            title = "Add Song to Room Queue",
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { showRoomSearchModal = false }) {
+                    Text("Close", color = primary, fontWeight = FontWeight.Bold)
+                }
+            }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = roomSearchQuery,
+                    onValueChange = { q ->
+                        roomSearchQuery = q
+                        viewModel.onSearchQueryChanged(q)
+                    },
+                    singleLine = true,
+                    placeholder = { Text("Search songs or artists...", color = TextMuted, fontSize = 13.sp) },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = primary,
+                        unfocusedBorderColor = BorderSubtle,
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary
+                    ),
+                    modifier = Modifier.fillMaxWidth()
                 )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = roomSearchQuery,
-                        onValueChange = { q ->
-                            roomSearchQuery = q
-                            viewModel.onSearchQueryChanged(q)
-                        },
-                        singleLine = true,
-                        placeholder = { Text("Search songs or artists...", color = TextMuted, fontSize = 13.sp) },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = primary,
-                            unfocusedBorderColor = BorderSubtle,
-                            focusedTextColor = TextPrimary,
-                            unfocusedTextColor = TextPrimary
-                        ),
-                        modifier = Modifier.fillMaxWidth()
+                if (searchResults.isEmpty()) {
+                    Text(
+                        text = if (roomSearchQuery.isBlank()) "Type a song or artist name to search." else "Searching...",
+                        color = TextMuted,
+                        fontSize = 12.sp
                     )
-                    if (searchResults.isEmpty()) {
-                        Text(
-                            text = if (roomSearchQuery.isBlank()) "Type a song or artist name to search." else "Searching...",
-                            color = TextMuted,
-                            fontSize = 12.sp
-                        )
-                    } else {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(260.dp)
-                                .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            searchResults.take(12).forEach { track ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(Color.White.copy(alpha = 0.06f))
-                                        .clickable {
-                                            viewModel.addTrackToRoomQueue(track)
-                                            showRoomSearchModal = false
-                                        }
-                                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = track.title,
-                                            color = TextPrimary,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = track.artist,
-                                            color = TextMuted,
-                                            fontSize = 11.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(260.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        searchResults.take(12).forEach { track ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color.White.copy(alpha = 0.06f))
+                                    .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        viewModel.addTrackToRoomQueue(track)
+                                        showRoomSearchModal = false
                                     }
-                                    Spacer(modifier = Modifier.width(8.dp))
+                                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "+ Add",
-                                        color = primary,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold
+                                        text = track.title,
+                                        color = TextPrimary,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = track.artist,
+                                        color = TextMuted,
+                                        fontSize = 11.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "+ Add",
+                                    color = primary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
                         }
                     }
                 }
-            },
-            confirmButton = {
-                Button(
-                    onClick = { showRoomSearchModal = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.12f))
-                ) {
-                    Text("Close", color = TextPrimary)
-                }
             }
-        )
+        }
     }
 }
 

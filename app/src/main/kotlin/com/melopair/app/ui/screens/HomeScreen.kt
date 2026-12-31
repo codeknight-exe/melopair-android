@@ -83,7 +83,8 @@ import com.melopair.app.ui.components.TrackItemRow
 import com.melopair.app.ui.components.formatTrackTitle
 import com.melopair.app.ui.theme.GlassCardBorder
 import com.melopair.app.ui.theme.GlassCardFill
-import com.melopair.app.ui.theme.meloFrosted
+import com.melopair.app.ui.components.GlassTier
+import com.melopair.app.ui.components.LiquidGlassSurface
 import com.melopair.app.ui.theme.meloGlassSurface
 import com.melopair.app.ui.theme.pressScale
 import com.melopair.app.ui.theme.tactilePress
@@ -263,143 +264,145 @@ fun HomeScreen(
         ) {
             // 1. Floating Glass Top Header Pill
             item {
-                val headerShape = RoundedCornerShape(50)
-                Row(
+                val headerShape = RoundedCornerShape(28.dp)
+                LiquidGlassSurface(
+                    isLiteMode = isLite,
+                    tier = GlassTier.Chrome,
+                    shape = headerShape,
+                    cornerRadiusDp = 28.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 6.dp)
-                        .clip(headerShape)
-                        .background(if (isLite) Color(0xFF101013) else GlassCardFill)
-                        .border(
-                            1.dp,
-                            if (isLite) Color(0xFF242429) else GlassCardBorder,
-                            headerShape
-                        )
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Coral-Crimson M badge + bold MeloPair title
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.pressScale(pressedScale = 0.95f, isLiteMode = isLite) {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        }
-                    ) {
-                        androidx.compose.foundation.Image(
-                            painter = androidx.compose.ui.res.painterResource(com.melopair.app.R.drawable.ic_melopair_logo),
-                            contentDescription = "MeloPair",
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .onGloballyPositioned { onHeaderIconBounds(it.boundsInRoot()) }
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = "MeloPair",
-                            color = Color.White,
-                            fontSize = 19.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.5).sp
-                        )
-                    }
-
-                    // 4 clean circular glass icon buttons on the right
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // 1. Photo-Glass / Pure OLED Quick Toggle
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(if (isLite) Color(0xFF1A1A20) else GlassCardFill)
-                                .border(1.dp, if (isLite) Color(0xFF242429) else GlassCardBorder, CircleShape)
-                                .pressScale(pressedScale = 0.95f, isLiteMode = isLite) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    viewModel.toggleLiteMode()
-                                },
-                            contentAlignment = Alignment.Center
+                        // Coral-Crimson M badge + bold MeloPair title
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.pressScale(pressedScale = 0.95f, isLiteMode = isLite) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
                         ) {
-                            Icon(
-                                imageVector = if (isLite) Icons.Default.Contrast else Icons.Default.AutoAwesome,
-                                contentDescription = if (isLite) "Pure OLED Mode" else "Photo-Glass Mode",
-                                tint = if (!isLite) primary else Color.White.copy(alpha = 0.85f),
-                                modifier = Modifier.size(17.dp)
+                            androidx.compose.foundation.Image(
+                                painter = androidx.compose.ui.res.painterResource(com.melopair.app.R.drawable.ic_melopair_logo),
+                                contentDescription = "MeloPair",
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .onGloballyPositioned { onHeaderIconBounds(it.boundsInRoot()) }
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = "MeloPair",
+                                color = Color.White,
+                                fontSize = 19.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.5).sp
                             )
                         }
 
-                        // 2. Boom 3D FX Shortcut
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(if (isLite) Color(0xFF1A1A20) else GlassCardFill)
-                                .border(
-                                    1.dp,
-                                    if (playerState.boom3dActive) primary.copy(alpha = 0.5f) else if (isLite) Color(0xFF242429) else GlassCardBorder,
-                                    CircleShape
+                        // 4 clean circular glass icon buttons on the right
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            // 1. Photo-Glass / Pure OLED Quick Toggle
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isLite) Color(0xFF1A1A20) else Color.White.copy(alpha = 0.08f))
+                                    .border(1.dp, if (isLite) Color(0xFF242429) else Color.White.copy(alpha = 0.14f), CircleShape)
+                                    .pressScale(pressedScale = 0.95f, isLiteMode = isLite) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        viewModel.toggleLiteMode()
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (isLite) Icons.Default.Contrast else Icons.Default.AutoAwesome,
+                                    contentDescription = if (isLite) "Pure OLED Mode" else "Photo-Glass Mode",
+                                    tint = if (!isLite) primary else Color.White.copy(alpha = 0.85f),
+                                    modifier = Modifier.size(17.dp)
                                 )
-                                .pressScale(pressedScale = 0.95f, isLiteMode = isLite) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    viewModel.isBoom3dSheetVisible.value = true
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.GraphicEq,
-                                contentDescription = "Boom 3D FX",
-                                tint = if (playerState.boom3dActive) primary else Color.White.copy(alpha = 0.85f),
-                                modifier = Modifier.size(17.dp)
-                            )
-                        }
+                            }
 
-                        // 3. Melo Rooms
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(if (isLite) Color(0xFF1A1A20) else GlassCardFill)
-                                .border(1.dp, if (isLite) Color(0xFF242429) else GlassCardBorder, CircleShape)
-                                .pressScale(pressedScale = 0.95f, isLiteMode = isLite) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    viewModel.currentTab.value = 3
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Groups,
-                                contentDescription = "Melo Rooms",
-                                tint = Color.White.copy(alpha = 0.85f),
-                                modifier = Modifier.size(17.dp)
-                            )
-                        }
-
-                        // 4. Settings
-                        val hasUpdate = updateState.hasUpdate
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(if (isLite) Color(0xFF1A1A20) else GlassCardFill)
-                                .border(
-                                    if (hasUpdate) 1.5.dp else 1.dp,
-                                    if (hasUpdate) primary else if (isLite) Color(0xFF242429) else GlassCardBorder,
-                                    CircleShape
+                            // 2. Boom 3D FX Shortcut
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isLite) Color(0xFF1A1A20) else Color.White.copy(alpha = 0.08f))
+                                    .border(
+                                        1.dp,
+                                        if (playerState.boom3dActive) primary.copy(alpha = 0.55f) else if (isLite) Color(0xFF242429) else Color.White.copy(alpha = 0.14f),
+                                        CircleShape
+                                    )
+                                    .pressScale(pressedScale = 0.95f, isLiteMode = isLite) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        viewModel.isBoom3dSheetVisible.value = true
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.GraphicEq,
+                                    contentDescription = "Boom 3D FX",
+                                    tint = if (playerState.boom3dActive) primary else Color.White.copy(alpha = 0.85f),
+                                    modifier = Modifier.size(17.dp)
                                 )
-                                .pressScale(pressedScale = 0.95f, isLiteMode = isLite) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    viewModel.isSettingsSheetVisible.value = true
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Settings,
-                                contentDescription = "Settings",
-                                tint = if (hasUpdate) primary else Color.White.copy(alpha = 0.85f),
-                                modifier = Modifier.size(17.dp)
-                            )
+                            }
+
+                            // 3. Melo Rooms
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isLite) Color(0xFF1A1A20) else Color.White.copy(alpha = 0.08f))
+                                    .border(1.dp, if (isLite) Color(0xFF242429) else Color.White.copy(alpha = 0.14f), CircleShape)
+                                    .pressScale(pressedScale = 0.95f, isLiteMode = isLite) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        viewModel.currentTab.value = 3
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Groups,
+                                    contentDescription = "Melo Rooms",
+                                    tint = Color.White.copy(alpha = 0.85f),
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
+
+                            // 4. Settings
+                            val hasUpdate = updateState.hasUpdate
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isLite) Color(0xFF1A1A20) else Color.White.copy(alpha = 0.08f))
+                                    .border(
+                                        if (hasUpdate) 1.5.dp else 1.dp,
+                                        if (hasUpdate) primary else if (isLite) Color(0xFF242429) else Color.White.copy(alpha = 0.14f),
+                                        CircleShape
+                                    )
+                                    .pressScale(pressedScale = 0.95f, isLiteMode = isLite) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        viewModel.isSettingsSheetVisible.value = true
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Settings,
+                                    contentDescription = "Settings",
+                                    tint = if (hasUpdate) primary else Color.White.copy(alpha = 0.85f),
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -408,14 +411,16 @@ fun HomeScreen(
             // Dismissible In-App GitHub Releases Update Banner
             if (updateState.hasUpdate && !updateState.isDismissed) {
                 item {
-                    Box(
+                    LiquidGlassSurface(
+                        isLiteMode = isLite,
+                        tier = GlassTier.Card,
+                        shape = RoundedCornerShape(20.dp),
+                        cornerRadiusDp = 20.dp,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 20.dp, vertical = 6.dp)
-                            .meloGlassSurface(isLiteMode = isLite, shape = RoundedCornerShape(16.dp))
-                            .padding(14.dp)
                     ) {
-                        Column {
+                        Column(modifier = Modifier.padding(14.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -589,7 +594,7 @@ fun HomeScreen(
                 }
             }
 
-            // 3. Mood Filter Pills (active: #FF9A76 + #000000 SemiBold; inactive: Glass Card Fill + 80% white)
+            // 3. Mood Filter Pills (active: primary + onPrimary SemiBold; inactive: LiquidGlassSurface Subtle)
             item {
                 val moodChips = listOf("Energize", "Relax", "Workout", "Commute", "Focus", "Party")
                 Spacer(modifier = Modifier.height(10.dp))
@@ -599,34 +604,44 @@ fun HomeScreen(
                 ) {
                     items(moodChips, key = { it }, contentType = { "mood_chip" }) { mood ->
                         val isSelected = selectedMood == mood
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(
-                                    if (isSelected) primary
-                                    else if (isLite) Color(0xFF101013)
-                                    else GlassCardFill
+                        if (isSelected) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(primary)
+                                    .border(1.dp, primary, RoundedCornerShape(50))
+                                    .pressScale(pressedScale = 0.95f, isLiteMode = isLite) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        viewModel.onMoodChipSelected(null)
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                            ) {
+                                Text(
+                                    text = mood,
+                                    color = onPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
                                 )
-                                .border(
-                                    1.dp,
-                                    if (isSelected) primary
-                                    else if (isLite) Color(0xFF242429)
-                                    else GlassCardBorder,
-                                    RoundedCornerShape(50)
-                                )
-                                .pressScale(pressedScale = 0.95f, isLiteMode = isLite) {
+                            }
+                        } else {
+                            LiquidGlassSurface(
+                                isLiteMode = isLite,
+                                tier = GlassTier.Subtle,
+                                shape = RoundedCornerShape(50),
+                                cornerRadiusDp = 20.dp,
+                                modifier = Modifier.pressScale(pressedScale = 0.95f, isLiteMode = isLite) {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    val newMood = if (selectedMood == mood) null else mood
-                                    viewModel.onMoodChipSelected(newMood)
+                                    viewModel.onMoodChipSelected(mood)
                                 }
-                                .padding(horizontal = 16.dp, vertical = 8.dp)
-                        ) {
-                            Text(
-                                text = mood,
-                                color = if (isSelected) onPrimary else Color.White.copy(alpha = 0.80f),
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                            ) {
+                                Text(
+                                    text = mood,
+                                    color = Color.White.copy(alpha = 0.85f),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                )
+                            }
                         }
                     }
                 }

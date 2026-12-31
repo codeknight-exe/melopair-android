@@ -100,6 +100,7 @@ import com.melopair.app.ui.MeloPairViewModel
 import com.melopair.app.ui.components.Boom3dAudioSheet
 import com.melopair.app.ui.components.GlobalAlbumBackdrop
 import com.melopair.app.ui.components.InnerTubeLoginSheet
+import com.melopair.app.ui.components.GlassTier
 import com.melopair.app.ui.components.LiquidGlassSurface
 import com.melopair.app.ui.components.LocalBackdropGraphicsLayer
 import com.melopair.app.ui.components.MiniPlayer
@@ -356,6 +357,7 @@ fun MainContent(
     val isCurrentLiked = playerState.currentTrack?.let { likedIds.contains(it.effectiveId) } ?: false
     val isLite = playerState.isLiteMode
     val backdropGraphicsLayer = rememberGraphicsLayer()
+    val chromeBackdropGraphicsLayer = rememberGraphicsLayer()
 
     CompositionLocalProvider(LocalBackdropGraphicsLayer provides backdropGraphicsLayer) {
         Box(
@@ -363,55 +365,72 @@ fun MainContent(
                 .fillMaxSize()
                 .background(if (isLite) ObsidianOled else ObsidianBase)
         ) {
-            // Layer 1: Shared Global Album Backdrop ONLY (captured into backdropGraphicsLayer; never wrap LiquidGlassSurface children to avoid RenderNode cycles)
-            GlobalAlbumBackdrop(
-                artworkUrl = playerState.currentTrack?.effectiveArtwork,
-                isLiteMode = isLite,
-                modifier = Modifier.drawWithContent {
-                    if (!isLite && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && size.width > 0f && size.height > 0f) {
-                        backdropGraphicsLayer.record {
-                            this@drawWithContent.drawContent()
-                        }
-                        drawLayer(backdropGraphicsLayer)
-                    } else {
-                        drawContent()
-                    }
-                }
-            )
-
-            // Screen Content (scrolls edge-to-edge behind the floating Liquid Glass bottom dock)
+            // Capture Layer: GlobalAlbumBackdrop + Screen Content (captured into chromeBackdropGraphicsLayer
+            // so the floating MiniPlayer & Navigation Dock refract live scrolling content without RenderNode cycles)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .statusBarsPadding()
+                    .drawWithContent {
+                        if (!isLite && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && size.width > 0f && size.height > 0f) {
+                            chromeBackdropGraphicsLayer.record {
+                                this@drawWithContent.drawContent()
+                            }
+                            drawLayer(chromeBackdropGraphicsLayer)
+                        } else {
+                            drawContent()
+                        }
+                    }
             ) {
-                AnimatedContent(
-                    targetState = selectedTab,
-                    transitionSpec = { fadeIn() togetherWith fadeOut() },
-                    label = "tab_animation"
-                ) { tab ->
-                    when (tab) {
-                        0 -> HomeScreen(viewModel, onHeaderIconBounds = onHeaderIconBounds)
-                        1 -> SearchScreen(viewModel)
-                        2 -> LibraryScreen(viewModel)
-                        3 -> RoomsScreen(viewModel)
+                // Layer 1: Shared Global Album Backdrop ONLY (captured into backdropGraphicsLayer for in-screen glass cards)
+                GlobalAlbumBackdrop(
+                    artworkUrl = playerState.currentTrack?.effectiveArtwork,
+                    isLiteMode = isLite,
+                    modifier = Modifier.drawWithContent {
+                        if (!isLite && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && size.width > 0f && size.height > 0f) {
+                            backdropGraphicsLayer.record {
+                                this@drawWithContent.drawContent()
+                            }
+                            drawLayer(backdropGraphicsLayer)
+                        } else {
+                            drawContent()
+                        }
+                    }
+                )
+
+                // Screen Content (scrolls edge-to-edge behind the floating Liquid Glass bottom dock)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                ) {
+                    AnimatedContent(
+                        targetState = selectedTab,
+                        transitionSpec = { fadeIn() togetherWith fadeOut() },
+                        label = "tab_animation"
+                    ) { tab ->
+                        when (tab) {
+                            0 -> HomeScreen(viewModel, onHeaderIconBounds = onHeaderIconBounds)
+                            1 -> SearchScreen(viewModel)
+                            2 -> LibraryScreen(viewModel)
+                            3 -> RoomsScreen(viewModel)
+                        }
                     }
                 }
             }
 
-            // 190.dp tall touch-transparent bottom fade gradient directly behind Mini-Player & Pill Nav
+            // Subtle bottom edge scrim behind floating glass dock (preserves live refraction of scrolling content)
             val dockFadeBase = if (isLite) ObsidianOled else ObsidianBase
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .height(190.dp)
+                    .height(148.dp)
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
                                 Color.Transparent,
-                                dockFadeBase.copy(alpha = 0.92f),
-                                dockFadeBase
+                                dockFadeBase.copy(alpha = 0.52f),
+                                dockFadeBase.copy(alpha = 0.84f)
                             )
                         )
                     )
@@ -428,29 +447,35 @@ fun MainContent(
                     // Melo Rooms Live Floating Pill with 6-digit code, listener count & sync status
                     if (roomSyncState.connected && roomSyncState.roomId.isNotBlank()) {
                         val primary = MaterialTheme.colorScheme.primary
-                        Box(
+                        LiquidGlassSurface(
+                            isLiteMode = isLite,
+                            tier = GlassTier.Chrome,
+                            shape = RoundedCornerShape(20.dp),
+                            cornerRadiusDp = 20.dp,
+                            backdropGraphicsLayer = chromeBackdropGraphicsLayer,
                             modifier = Modifier
-                                .padding(bottom = 6.dp)
-                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
-                                .background(primary.copy(alpha = 0.16f))
-                                .border(1.dp, primary.copy(alpha = 0.45f), androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
-                                .clickable { viewModel.currentTab.value = 3 }
-                                .padding(horizontal = 14.dp, vertical = 6.dp)
+                                .padding(bottom = 8.dp)
+                                .tactilePress(isLiteMode = isLite) {
+                                    viewModel.currentTab.value = 3
+                                }
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Box(
                                     modifier = Modifier
                                         .size(7.dp)
-                                        .clip(androidx.compose.foundation.shape.CircleShape)
+                                        .clip(CircleShape)
                                         .background(primary)
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
+                                Spacer(modifier = Modifier.width(7.dp))
                                 Text(
                                     text = "ROOM ${roomSyncState.roomId} • ${roomSyncState.membersCount} LISTENERS • ${if (roomSyncState.isHost) "HOSTING" else "SYNCED"}",
                                     color = primary,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
+                                    style = com.melopair.app.ui.theme.TabularNumStyle
                                 )
                             }
                         }
@@ -470,17 +495,19 @@ fun MainContent(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 // 1. [Home Orb]
                                 LiquidGlassSurface(
                                     isLiteMode = isLite,
+                                    tier = GlassTier.Chrome,
                                     shape = CircleShape,
-                                    cornerRadiusDp = 23.dp,
+                                    cornerRadiusDp = 24.dp,
+                                    backdropGraphicsLayer = chromeBackdropGraphicsLayer,
                                     modifier = Modifier
-                                        .size(46.dp)
+                                        .size(48.dp)
                                         .tactilePress(isLiteMode = isLite) {
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             viewModel.currentTab.value = 0
@@ -500,11 +527,13 @@ fun MainContent(
                                 val track = playerState.currentTrack
                                 LiquidGlassSurface(
                                     isLiteMode = isLite,
+                                    tier = GlassTier.Chrome,
                                     shape = RoundedCornerShape(24.dp),
                                     cornerRadiusDp = 24.dp,
+                                    backdropGraphicsLayer = chromeBackdropGraphicsLayer,
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(46.dp)
+                                        .height(48.dp)
                                         .clickable {
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             viewModel.isNowPlayingExpanded.value = true
@@ -547,13 +576,13 @@ fun MainContent(
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 viewModel.togglePlayPause()
                                             },
-                                            modifier = Modifier.size(30.dp)
+                                            modifier = Modifier.size(40.dp)
                                         ) {
                                             Icon(
                                                 imageVector = if (playerState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                                                 contentDescription = "Play/Pause",
                                                 tint = Color.White,
-                                                modifier = Modifier.size(18.dp)
+                                                modifier = Modifier.size(20.dp)
                                             )
                                         }
                                     }
@@ -562,10 +591,12 @@ fun MainContent(
                                 // 3. [Search Orb]
                                 LiquidGlassSurface(
                                     isLiteMode = isLite,
+                                    tier = GlassTier.Chrome,
                                     shape = CircleShape,
-                                    cornerRadiusDp = 23.dp,
+                                    cornerRadiusDp = 24.dp,
+                                    backdropGraphicsLayer = chromeBackdropGraphicsLayer,
                                     modifier = Modifier
-                                        .size(46.dp)
+                                        .size(48.dp)
                                         .tactilePress(isLiteMode = isLite) {
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             viewModel.currentTab.value = 1
@@ -597,21 +628,24 @@ fun MainContent(
                                             if (target != null) {
                                                 viewModel.handoffPlaybackTo(target)
                                             }
-                                        }
+                                        },
+                                        backdropGraphicsLayer = chromeBackdropGraphicsLayer
                                     )
                                     Spacer(modifier = Modifier.height(10.dp))
                                 }
 
-                                // 5. Floating Pill Bottom Navigation Dock (height = 60.dp, RoundedCornerShape(30.dp))
-                                val dockShape = RoundedCornerShape(30.dp)
+                                // 5. Floating Pill Bottom Navigation Dock (height = 62.dp, RoundedCornerShape(31.dp))
+                                val dockShape = RoundedCornerShape(31.dp)
                                 LiquidGlassSurface(
                                     isLiteMode = isLite,
+                                    tier = GlassTier.Chrome,
                                     shape = dockShape,
-                                    cornerRadiusDp = 30.dp,
+                                    cornerRadiusDp = 31.dp,
+                                    backdropGraphicsLayer = chromeBackdropGraphicsLayer,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(start = 20.dp, end = 20.dp, bottom = 12.dp)
-                                        .height(60.dp)
+                                        .height(62.dp)
                                 ) {
                                     Row(
                                         modifier = Modifier
@@ -623,8 +657,9 @@ fun MainContent(
                                     // Slot 1: Home
                                     Box(
                                         modifier = Modifier
-                                            .size(44.dp)
+                                            .size(48.dp)
                                             .clip(CircleShape)
+                                            .background(if (selectedTab == 0) Color.White.copy(alpha = 0.10f) else Color.Transparent)
                                             .pressScale(pressedScale = 0.95f, isLiteMode = isLite) {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 viewModel.currentTab.value = 0
@@ -635,14 +670,14 @@ fun MainContent(
                                             Icon(
                                                 imageVector = if (selectedTab == 0) Icons.Filled.Home else Icons.Outlined.Home,
                                                 contentDescription = "Home",
-                                                tint = if (selectedTab == 0) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.65f),
-                                                modifier = Modifier.size(22.dp)
+                                                tint = if (selectedTab == 0) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.72f),
+                                                modifier = Modifier.size(21.dp)
                                             )
                                             Text(
                                                 text = "Home",
-                                                color = if (selectedTab == 0) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.55f),
+                                                color = if (selectedTab == 0) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.60f),
                                                 fontSize = 9.sp,
-                                                fontWeight = FontWeight.Medium
+                                                fontWeight = if (selectedTab == 0) FontWeight.SemiBold else FontWeight.Medium
                                             )
                                         }
                                     }
@@ -650,8 +685,9 @@ fun MainContent(
                                     // Slot 2: Search
                                     Box(
                                         modifier = Modifier
-                                            .size(44.dp)
+                                            .size(48.dp)
                                             .clip(CircleShape)
+                                            .background(if (selectedTab == 1) Color.White.copy(alpha = 0.10f) else Color.Transparent)
                                             .pressScale(pressedScale = 0.95f, isLiteMode = isLite) {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 viewModel.currentTab.value = 1
@@ -662,23 +698,23 @@ fun MainContent(
                                             Icon(
                                                 imageVector = if (selectedTab == 1) Icons.Filled.Search else Icons.Outlined.Search,
                                                 contentDescription = "Search",
-                                                tint = if (selectedTab == 1) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.65f),
-                                                modifier = Modifier.size(22.dp)
+                                                tint = if (selectedTab == 1) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.72f),
+                                                modifier = Modifier.size(21.dp)
                                             )
                                             Text(
                                                 text = "Search",
-                                                color = if (selectedTab == 1) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.55f),
+                                                color = if (selectedTab == 1) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.60f),
                                                 fontSize = 9.sp,
-                                                fontWeight = FontWeight.Medium
+                                                fontWeight = if (selectedTab == 1) FontWeight.SemiBold else FontWeight.Medium
                                             )
                                         }
                                     }
 
-                                    // Slot 3: Centered 44.dp Circular Album-Art Orb
+                                    // Slot 3: Centered 46.dp Circular Album-Art Orb
                                     val orbBorderColor = if (playerState.currentTrack != null) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.30f)
                                     Box(
                                         modifier = Modifier
-                                            .size(44.dp)
+                                            .size(46.dp)
                                             .clip(CircleShape)
                                             .border(1.5.dp, orbBorderColor, CircleShape)
                                             .background(Color(0xFF14151E))
@@ -723,8 +759,9 @@ fun MainContent(
                                     // Slot 4: Studio FX / Library
                                     Box(
                                         modifier = Modifier
-                                            .size(44.dp)
+                                            .size(48.dp)
                                             .clip(CircleShape)
+                                            .background(if (selectedTab == 2) Color.White.copy(alpha = 0.10f) else Color.Transparent)
                                             .pressScale(pressedScale = 0.95f, isLiteMode = isLite) {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 viewModel.currentTab.value = 2
@@ -735,14 +772,14 @@ fun MainContent(
                                             Icon(
                                                 imageVector = if (selectedTab == 2) Icons.Filled.LibraryMusic else Icons.Outlined.LibraryMusic,
                                                 contentDescription = "Library",
-                                                tint = if (selectedTab == 2) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.65f),
-                                                modifier = Modifier.size(22.dp)
+                                                tint = if (selectedTab == 2) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.72f),
+                                                modifier = Modifier.size(21.dp)
                                             )
                                             Text(
                                                 text = "Library",
-                                                color = if (selectedTab == 2) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.55f),
+                                                color = if (selectedTab == 2) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.60f),
                                                 fontSize = 9.sp,
-                                                fontWeight = FontWeight.Medium
+                                                fontWeight = if (selectedTab == 2) FontWeight.SemiBold else FontWeight.Medium
                                             )
                                         }
                                     }
@@ -750,8 +787,9 @@ fun MainContent(
                                     // Slot 5: Melo Rooms
                                     Box(
                                         modifier = Modifier
-                                            .size(44.dp)
+                                            .size(48.dp)
                                             .clip(CircleShape)
+                                            .background(if (selectedTab == 3) Color.White.copy(alpha = 0.10f) else Color.Transparent)
                                             .pressScale(pressedScale = 0.95f, isLiteMode = isLite) {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 viewModel.currentTab.value = 3
@@ -762,14 +800,14 @@ fun MainContent(
                                             Icon(
                                                 imageVector = if (selectedTab == 3) Icons.Filled.Groups else Icons.Outlined.Groups,
                                                 contentDescription = "Rooms",
-                                                tint = if (selectedTab == 3) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.65f),
-                                                modifier = Modifier.size(22.dp)
+                                                tint = if (selectedTab == 3) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.72f),
+                                                modifier = Modifier.size(21.dp)
                                             )
                                             Text(
                                                 text = "Rooms",
-                                                color = if (selectedTab == 3) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.55f),
+                                                color = if (selectedTab == 3) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.60f),
                                                 fontSize = 9.sp,
-                                                fontWeight = FontWeight.Medium
+                                                fontWeight = if (selectedTab == 3) FontWeight.SemiBold else FontWeight.Medium
                                             )
                                         }
                                     }

@@ -145,6 +145,7 @@ import com.melopair.app.ui.theme.FloatingDockFill
 import com.melopair.app.ui.theme.FloatingDockRimBrush
 import com.melopair.app.ui.theme.GlassCardBorder
 import com.melopair.app.ui.theme.GlassCardFill
+import com.melopair.app.ui.theme.GlassSheetFill
 import com.melopair.app.ui.theme.MultilingualTextStyle
 import com.melopair.app.ui.theme.ObsidianBase
 import com.melopair.app.ui.theme.ObsidianOled
@@ -288,24 +289,26 @@ fun NowPlayingSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // Circular glass collapse chevron
-                    Box(
+                    LiquidGlassSurface(
+                        isLiteMode = isLite,
+                        tier = GlassTier.Chrome,
+                        shape = CircleShape,
+                        cornerRadiusDp = 24.dp,
                         modifier = Modifier
                             .size(48.dp)
-                            .clip(CircleShape)
-                            .background(if (isLite) Color(0xFF101013) else GlassCardFill)
-                            .border(1.dp, if (isLite) Color(0xFF242429) else GlassCardBorder, CircleShape)
                             .pressScale(pressedScale = 0.95f, isLiteMode = isLite) {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onDismiss()
-                            },
-                        contentAlignment = Alignment.Center
+                            }
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.KeyboardArrowDown,
-                            contentDescription = "Collapse",
-                            tint = Color.White,
-                            modifier = Modifier.size(22.dp)
-                        )
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.KeyboardArrowDown,
+                                contentDescription = "Collapse",
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
                     }
 
                     Text(
@@ -321,49 +324,59 @@ fun NowPlayingSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         // Photo-Glass / Pure OLED quick toggle
-                        Box(
+                        LiquidGlassSurface(
+                            isLiteMode = isLite,
+                            tier = GlassTier.Chrome,
+                            shape = CircleShape,
+                            cornerRadiusDp = 24.dp,
                             modifier = Modifier
                                 .size(48.dp)
-                                .clip(CircleShape)
-                                .background(if (isLite) Color(0xFF101013) else GlassCardFill)
-                                .border(1.dp, if (isLite) Color(0xFF242429) else GlassCardBorder, CircleShape)
                                 .pressScale(pressedScale = 0.95f, isLiteMode = isLite) {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onLiteModeToggle()
-                                },
-                            contentAlignment = Alignment.Center
+                                }
                         ) {
-                            Icon(
-                                imageVector = if (isLite) Icons.Default.Contrast else Icons.Default.AutoAwesome,
-                                contentDescription = if (isLite) "Pure OLED Mode" else "Photo-Glass Mode",
-                                tint = if (!isLite) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.85f),
-                                modifier = Modifier.size(18.dp)
-                            )
+                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (isLite) Icons.Default.Contrast else Icons.Default.AutoAwesome,
+                                    contentDescription = if (isLite) "Pure OLED Mode" else "Photo-Glass Mode",
+                                    tint = if (!isLite) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.85f),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
 
                         Box {
-                            Box(
+                            LiquidGlassSurface(
+                                isLiteMode = isLite,
+                                tier = GlassTier.Chrome,
+                                shape = CircleShape,
+                                cornerRadiusDp = 24.dp,
                                 modifier = Modifier
                                     .size(48.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isLite) Color(0xFF101013) else GlassCardFill)
-                                    .border(1.dp, if (isLite) Color(0xFF242429) else GlassCardBorder, CircleShape)
                                     .pressScale(pressedScale = 0.95f, isLiteMode = isLite) {
                                         showOverflowMenu = true
-                                    },
-                                contentAlignment = Alignment.Center
+                                    }
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.MoreVert,
-                                    contentDescription = "More options",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp)
-                                )
+                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.MoreVert,
+                                        contentDescription = "More options",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
 
                             DropdownMenu(
                                 expanded = showOverflowMenu,
-                                onDismissRequest = { showOverflowMenu = false }
+                                onDismissRequest = { showOverflowMenu = false },
+                                containerColor = if (isLite) Color(0xFF101013) else GlassSheetFill,
+                                shape = RoundedCornerShape(18.dp),
+                                border = androidx.compose.foundation.BorderStroke(
+                                    1.dp,
+                                    if (isLite) Color(0xFF242429) else Color.White.copy(alpha = 0.16f)
+                                )
                             ) {
                                 DropdownMenuItem(
                                     text = { Text("Add to Up Next") },
@@ -863,25 +876,23 @@ fun NowPlayingSheet(
 
                 // 6. Clean 3-Tab Bottom Drawer Pill (Lyrics | Up Next | Boom 3D)
                 val drawerPillShape = RoundedCornerShape(28.dp)
-                val liteBorderBrush = remember {
-                    Brush.linearGradient(listOf(Color(0xFF242429), Color(0xFF242429)))
-                }
-                Row(
+                LiquidGlassSurface(
+                    isLiteMode = isLite,
+                    tier = GlassTier.Chrome,
+                    shape = drawerPillShape,
+                    cornerRadiusDp = 28.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 24.dp)
                         .height(56.dp)
-                        .clip(drawerPillShape)
-                        .background(if (isLite) Color(0xFF101013) else FloatingDockFill)
-                        .border(
-                            1.dp,
-                            if (isLite) liteBorderBrush else FloatingDockRimBrush,
-                            drawerPillShape
-                        )
-                        .padding(horizontal = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                     DrawerPillTab(
                         icon = Icons.Default.Lyrics,
                         label = "Lyrics",
@@ -917,7 +928,7 @@ fun NowPlayingSheet(
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         showBoom3dSheet = true
                     }
-
+                    }
                 }
             }
             }
@@ -944,50 +955,50 @@ fun NowPlayingSheet(
     }
 
     if (showAddToPlaylistDialog) {
-        AlertDialog(
+        MeloGlassDialog(
             onDismissRequest = { showAddToPlaylistDialog = false },
-            title = { Text("Add to Playlist", color = Color.White) },
-            text = {
-                if (playlists.isEmpty()) {
-                    Text(
-                        text = "No playlists yet. Create one in Library -> Playlists.",
-                        color = Color.White.copy(alpha = 0.72f)
-                    )
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        playlists.forEach { pl ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(Color.White.copy(alpha = 0.08f))
-                                    .clickable {
-                                        onAddToPlaylist(pl.id, track)
-                                        showAddToPlaylistDialog = false
-                                        android.widget.Toast.makeText(
-                                            context,
-                                            "Added to ${pl.name}",
-                                            android.widget.Toast.LENGTH_SHORT
-                                        ).show()
-                                    }
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(pl.name, color = Color.White, fontWeight = FontWeight.Medium)
-                                Text("${pl.trackCount} tracks", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
-                            }
+            title = "Add to Playlist",
+            confirmButton = {
+                TextButton(onClick = { showAddToPlaylistDialog = false }) {
+                    Text("Close", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                }
+            }
+        ) {
+            if (playlists.isEmpty()) {
+                Text(
+                    text = "No playlists yet. Create one in Library -> Playlists.",
+                    color = Color.White.copy(alpha = 0.72f),
+                    fontSize = 13.sp
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    playlists.forEach { pl ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color.White.copy(alpha = 0.08f))
+                                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
+                                .clickable {
+                                    onAddToPlaylist(pl.id, track)
+                                    showAddToPlaylistDialog = false
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        "Added to ${pl.name}",
+                                        android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(pl.name, color = Color.White, fontWeight = FontWeight.Medium)
+                            Text("${pl.trackCount} tracks", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showAddToPlaylistDialog = false }) {
-                    Text("Close", color = MaterialTheme.colorScheme.primary)
-                }
-            },
-            containerColor = Color(0xFF1A1B24)
-        )
+            }
+        }
     }
 
     // Up Next Queue Modal Bottom Sheet
@@ -1855,14 +1866,18 @@ private fun UpNextQueueSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = sheetShape,
-        containerColor = if (isLite) Color(0xFF101013) else Color(0xFF121216).copy(alpha = 0.92f),
+        containerColor = if (isLite) Color(0xFF101013) else GlassSheetFill,
         scrimColor = Color.Black.copy(alpha = 0.58f),
         dragHandle = null
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, Color.White.copy(alpha = 0.08f), sheetShape)
+                .border(
+                    1.dp,
+                    if (isLite) Color(0xFF242429) else Color.White.copy(alpha = 0.14f),
+                    sheetShape
+                )
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 14.dp)
         ) {
@@ -2081,14 +2096,18 @@ fun Boom3dAudioSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = sheetShape,
-        containerColor = if (isLite) Color(0xFF101013) else Color(0xFF121216).copy(alpha = 0.92f),
+        containerColor = if (isLite) Color(0xFF101013) else GlassSheetFill,
         scrimColor = Color.Black.copy(alpha = 0.58f),
         dragHandle = null
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, Color.White.copy(alpha = 0.08f), sheetShape)
+                .border(
+                    1.dp,
+                    if (isLite) Color(0xFF242429) else Color.White.copy(alpha = 0.14f),
+                    sheetShape
+                )
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 14.dp),

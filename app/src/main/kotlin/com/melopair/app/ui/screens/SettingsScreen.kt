@@ -108,8 +108,8 @@ fun SettingsScreen(
                 .background(
                     androidx.compose.ui.graphics.Brush.radialGradient(
                         colors = listOf(
-                            Color(0xFF070709).copy(alpha = 0.76f),
-                            Color(0xFF070709).copy(alpha = 0.88f)
+                            Color(0xFF070709).copy(alpha = 0.46f),
+                            Color(0xFF070709).copy(alpha = 0.68f)
                         )
                     )
                 )
@@ -135,15 +135,19 @@ fun SettingsScreen(
                 fontWeight = FontWeight.Bold,
                 letterSpacing = (-0.5).sp
             )
-            IconButton(
-                onClick = onClose,
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(cardBg)
-                    .border(1.dp, border, CircleShape)
+            com.melopair.app.ui.components.LiquidGlassSurface(
+                isLiteMode = playerState.isLiteMode,
+                tier = com.melopair.app.ui.components.GlassTier.Chrome,
+                shape = CircleShape,
+                cornerRadiusDp = 24.dp,
+                modifier = Modifier.size(48.dp)
             ) {
-                Icon(Icons.Default.Close, contentDescription = "Close Settings", tint = Color.White)
+                IconButton(
+                    onClick = onClose,
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    Icon(Icons.Default.Close, contentDescription = "Close Settings", tint = Color.White)
+                }
             }
         }
 
@@ -595,25 +599,9 @@ fun SettingsScreen(
     }
 
     if (showScrobbleDialog) {
-        AlertDialog(
+        com.melopair.app.ui.components.MeloGlassDialog(
             onDismissRequest = { showScrobbleDialog = false },
-            title = { Text("ListenBrainz token") },
-            text = {
-                Column {
-                    Text(
-                        "Copy your user token from listenbrainz.org/settings and paste it here.",
-                        fontSize = 13.sp
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    OutlinedTextField(
-                        value = scrobbleToken,
-                        onValueChange = { scrobbleToken = it },
-                        placeholder = { Text("Token", fontSize = 12.sp) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
+            title = "ListenBrainz token",
             confirmButton = {
                 TextButton(onClick = {
                     com.melopair.app.scrobble.ListenBrainzScrobbler.setToken(context, scrobbleToken)
@@ -622,57 +610,56 @@ fun SettingsScreen(
                         com.melopair.app.scrobble.ListenBrainzScrobbler.setEnabled(context, true)
                     }
                     showScrobbleDialog = false
-                }) { Text("Save", color = cyan) }
+                }) { Text("Save", color = cyan, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                TextButton(onClick = { showScrobbleDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { showScrobbleDialog = false }) { Text("Cancel", color = Color.White.copy(alpha = 0.72f)) }
             }
-        )
+        ) {
+            Column {
+                Text(
+                    "Copy your user token from listenbrainz.org/settings and paste it here.",
+                    fontSize = 13.sp,
+                    color = Color.White.copy(alpha = 0.78f)
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = scrobbleToken,
+                    onValueChange = { scrobbleToken = it },
+                    placeholder = { Text("Token", fontSize = 12.sp) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
     }
 
     if (showResetOffsetsDialog) {
-        AlertDialog(
+        com.melopair.app.ui.components.MeloGlassDialog(
             onDismissRequest = { showResetOffsetsDialog = false },
-            title = { Text("Reset Per-Track Offsets?") },
-            text = { Text("This will clear all saved LRCLIB lyric sync offsets locally and in your cloud account.") },
+            title = "Reset Per-Track Offsets?",
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.cloudSyncRepository.resetAllLyricOffsets()
                     showResetOffsetsDialog = false
-                }) { Text("Reset", color = Color(0xFFFF4769)) }
+                }) { Text("Reset", color = Color(0xFFFF4769), fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                TextButton(onClick = { showResetOffsetsDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { showResetOffsetsDialog = false }) { Text("Cancel", color = Color.White.copy(alpha = 0.72f)) }
             }
-        )
+        ) {
+            Text(
+                "This will clear all saved LRCLIB lyric sync offsets locally and in your cloud account.",
+                color = Color.White.copy(alpha = 0.78f),
+                fontSize = 13.sp
+            )
+        }
     }
 
     if (showPairDialog) {
-        AlertDialog(
+        com.melopair.app.ui.components.MeloGlassDialog(
             onDismissRequest = { showPairDialog = false },
-            title = { Text("Link Another Device") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "Your 6-digit Pair Code (expires in 10 min):",
-                        fontSize = 12.sp,
-                        color = Color.White.copy(alpha = 0.7f)
-                    )
-                    Text(
-                        text = generatedPairCode ?: "Generating…",
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = cyan,
-                        letterSpacing = 4.sp
-                    )
-                    OutlinedTextField(
-                        value = claimCodeInput,
-                        onValueChange = { claimCodeInput = it.filter { ch -> ch.isDigit() }.take(6) },
-                        label = { Text("Or enter code from Desktop/Phone") },
-                        singleLine = true
-                    )
-                }
-            },
+            title = "Link Another Device",
             confirmButton = {
                 TextButton(onClick = {
                     val code = claimCodeInput
@@ -692,12 +679,35 @@ fun SettingsScreen(
                     } else {
                         showPairDialog = false
                     }
-                }) { Text(if (claimCodeInput.length == 6) "Claim Code" else "Done", color = cyan) }
+                }) { Text(if (claimCodeInput.length == 6) "Claim Code" else "Done", color = cyan, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                TextButton(onClick = { showPairDialog = false }) { Text("Close") }
+                TextButton(onClick = { showPairDialog = false }) { Text("Close", color = Color.White.copy(alpha = 0.72f)) }
             }
-        )
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Your 6-digit Pair Code (expires in 10 min):",
+                    fontSize = 12.sp,
+                    color = Color.White.copy(alpha = 0.7f)
+                )
+                Text(
+                    text = generatedPairCode ?: "Generating…",
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = cyan,
+                    letterSpacing = 4.sp,
+                    style = com.melopair.app.ui.theme.TabularNumStyle
+                )
+                OutlinedTextField(
+                    value = claimCodeInput,
+                    onValueChange = { claimCodeInput = it.filter { ch -> ch.isDigit() }.take(6) },
+                    label = { Text("Or enter code from Desktop/Phone") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
     }
 }
 
@@ -709,23 +719,23 @@ private fun SettingsSectionCard(
     accent: Color,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(cardBg)
-            .border(1.dp, border, RoundedCornerShape(18.dp))
-            .padding(16.dp)
+    com.melopair.app.ui.components.LiquidGlassSurface(
+        tier = com.melopair.app.ui.components.GlassTier.Card,
+        shape = RoundedCornerShape(20.dp),
+        cornerRadiusDp = 20.dp,
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Text(
-            text = title,
-            color = accent,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.sp
-        )
-        Spacer(Modifier.height(10.dp))
-        content()
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = title,
+                color = accent,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.sp
+            )
+            Spacer(Modifier.height(10.dp))
+            content()
+        }
     }
 }
 

@@ -561,6 +561,7 @@ class MeloPairViewModel(application: Application) : AndroidViewModel(application
         val trackId = track.effectiveId
         val now = android.os.SystemClock.elapsedRealtime()
         if (trackId.isNotBlank() && inFlightTrackId == trackId && (now - inFlightAtMs) < 1200L) {
+            isNowPlayingExpanded.value = true
             return
         }
         inFlightTrackId = trackId
@@ -573,6 +574,7 @@ class MeloPairViewModel(application: Application) : AndroidViewModel(application
                 isPlaying = true
             )
         }
+        isNowPlayingExpanded.value = true
 
         val service = MeloPairPlaybackService.instance ?: return
         service.playTrack(track, origin)

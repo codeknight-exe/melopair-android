@@ -66,6 +66,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.melopair.app.ui.MeloPairViewModel
 import com.melopair.app.ui.components.FrostedCard
+import com.melopair.app.ui.components.GlassTier
+import com.melopair.app.ui.components.LiquidGlassSurface
+import com.melopair.app.ui.components.MeloGlassDialog
 import com.melopair.app.ui.components.TrackItemRow
 import com.melopair.app.ui.theme.BorderSubtle
 import com.melopair.app.ui.theme.SurfaceCard
@@ -168,10 +171,11 @@ fun LibraryScreen(
 
         // Liquid Glass Segmented Sub-Tabs Pill
         val tabTitles = listOf("Liked", "Recent", "Offline", "Playlists")
-        com.melopair.app.ui.components.LiquidGlassSurface(
+        LiquidGlassSurface(
             isLiteMode = isLite,
-            shape = RoundedCornerShape(22.dp),
-            cornerRadiusDp = 22.dp,
+            tier = GlassTier.Chrome,
+            shape = RoundedCornerShape(24.dp),
+            cornerRadiusDp = 24.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 4.dp)
@@ -187,15 +191,15 @@ fun LibraryScreen(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(if (isSelected) Color.White.copy(alpha = 0.16f) else Color.Transparent)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(if (isSelected) Color.White.copy(alpha = 0.14f) else Color.Transparent)
                             .border(
                                 width = if (isSelected) 1.dp else 0.dp,
-                                color = if (isSelected) Color(0xFFFF784E).copy(alpha = 0.55f) else Color.Transparent,
-                                shape = RoundedCornerShape(18.dp)
+                                color = if (isSelected) primary.copy(alpha = 0.55f) else Color.Transparent,
+                                shape = RoundedCornerShape(20.dp)
                             )
                             .clickable { selectedTab = index }
-                            .padding(vertical = 8.dp),
+                            .padding(vertical = 10.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -540,24 +544,12 @@ fun LibraryScreen(
 
     // Create Playlist Dialog
     if (showNewPlaylistDialog) {
-        AlertDialog(
+        MeloGlassDialog(
             onDismissRequest = {
                 newPlaylistName = ""
                 showNewPlaylistDialog = false
             },
-            title = { Text("New Playlist", color = TextPrimary) },
-            text = {
-                OutlinedTextField(
-                    value = newPlaylistName,
-                    onValueChange = { newPlaylistName = it },
-                    placeholder = { Text("Playlist name...", color = TextMuted) },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary
-                    )
-                )
-            },
+            title = "New Playlist",
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -568,7 +560,7 @@ fun LibraryScreen(
                         }
                     }
                 ) {
-                    Text("Create", color = primary)
+                    Text("Create", color = primary, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -578,46 +570,28 @@ fun LibraryScreen(
                 }) {
                     Text("Cancel", color = TextSecondary)
                 }
-            },
-            containerColor = SurfaceDark
-        )
+            }
+        ) {
+            OutlinedTextField(
+                value = newPlaylistName,
+                onValueChange = { newPlaylistName = it },
+                placeholder = { Text("Playlist name...", color = TextMuted) },
+                singleLine = true,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = TextPrimary,
+                    unfocusedTextColor = TextPrimary,
+                    focusedBorderColor = primary,
+                    unfocusedBorderColor = BorderSubtle
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 
     if (showImportPlaylistDialog) {
-        AlertDialog(
+        MeloGlassDialog(
             onDismissRequest = { if (!isImporting) showImportPlaylistDialog = false },
-            title = { Text("Import Playlist URL", color = TextPrimary, fontWeight = FontWeight.Bold) },
-            text = {
-                Column {
-                    Text(
-                        "Paste a public Spotify or YouTube Music playlist link:",
-                        color = TextSecondary,
-                        fontSize = 13.sp
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    OutlinedTextField(
-                        value = importUrl,
-                        onValueChange = { importUrl = it },
-                        placeholder = { Text("https://open.spotify.com/playlist/...", color = TextMuted, fontSize = 12.sp) },
-                        singleLine = true,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = TextPrimary,
-                            unfocusedTextColor = TextPrimary,
-                            focusedBorderColor = primary,
-                            unfocusedBorderColor = BorderSubtle
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    if (importStatusMessage != null) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = importStatusMessage.orEmpty(),
-                            color = primary,
-                            fontSize = 12.sp
-                        )
-                    }
-                }
-            },
+            title = "Import Playlist URL",
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -636,7 +610,7 @@ fun LibraryScreen(
                     },
                     enabled = !isImporting && importUrl.isNotBlank()
                 ) {
-                    Text(if (isImporting) "Importing..." else "Import", color = primary)
+                    Text(if (isImporting) "Importing..." else "Import", color = primary, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -646,9 +620,38 @@ fun LibraryScreen(
                 ) {
                     Text("Cancel", color = TextSecondary)
                 }
-            },
-            containerColor = SurfaceDark
-        )
+            }
+        ) {
+            Column {
+                Text(
+                    "Paste a public Spotify or YouTube Music playlist link:",
+                    color = TextSecondary,
+                    fontSize = 13.sp
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = importUrl,
+                    onValueChange = { importUrl = it },
+                    placeholder = { Text("https://open.spotify.com/playlist/...", color = TextMuted, fontSize = 12.sp) },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary,
+                        focusedBorderColor = primary,
+                        unfocusedBorderColor = BorderSubtle
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (importStatusMessage != null) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = importStatusMessage.orEmpty(),
+                        color = primary,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+        }
     }
 }
 

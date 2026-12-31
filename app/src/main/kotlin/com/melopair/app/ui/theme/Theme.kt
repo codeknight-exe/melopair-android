@@ -65,12 +65,15 @@ val SurfaceTranslucent = Color(0x700C0D14)
 val SurfaceCard = Color(0x700C0D14)
 val BorderSubtle = Color.White.copy(alpha = 0.14f)
 
-val GlassCardFill = Color(0xFF0C0D14).copy(alpha = 0.44f)
-val GlassCardBorder = Color.White.copy(alpha = 0.14f)
-val FloatingDockFill = Color(0xFF0A0B11).copy(alpha = 0.90f)
-val FloatingDockRimBrush = Brush.verticalGradient(
+val GlassCardFill = Color(0xFF0B0D14).copy(alpha = 0.34f)
+val GlassCardBorder = Color.White.copy(alpha = 0.18f)
+val GlassSubtleFill = Color(0xFF0B0D14).copy(alpha = 0.22f)
+val GlassSheetFill = Color(0xFF0A0C12).copy(alpha = 0.86f)
+val FloatingDockFill = Color(0xFF0A0C12).copy(alpha = 0.42f)
+val FloatingDockRimBrush = Brush.linearGradient(
     colors = listOf(
-        Color.White.copy(alpha = 0.20f),
+        Color.White.copy(alpha = 0.34f),
+        Color.White.copy(alpha = 0.12f),
         Color.White.copy(alpha = 0.06f)
     )
 )
